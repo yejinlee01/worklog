@@ -70,10 +70,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .switch { display: flex; align-items: center; gap: 8px; padding: 0; color: var(--soft); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-.switch span { position: relative; }
-.switch .now { color: var(--ink); font-weight: 600; }
-.switch i { position: absolute; top: 0; right: -6px; width: 6px; height: 6px; border-radius: 50%; background: var(--red-pencil); }
-.switch [data-for="workout"] i { background: var(--blue-pencil); }
+.switch .picked { color: var(--ink); font-weight: 600; }
 .track { fill: var(--pencil); transition: fill .2s; }
 .knob { fill: #fff; transition: transform .2s ease-out; }
 [aria-checked="true"] .knob { transform: translateX(24px); }
