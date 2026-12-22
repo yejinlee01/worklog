@@ -1,0 +1,31 @@
+import type { Mode } from "./mode";
+import type { Day, Days, Todo } from "./model";
+
+/** 태그는 할 일마다 붙는다. day.tags는 하루 전체에 태그를 달던 예전 기록이라 읽기만 한다. */
+export const tagsOf = (t: Todo) => t.tags ?? [];
+
+/** 고를 수 있는 태그: 기본 태그 뒤에 직접 만든 태그가 만든 차례대로 온다. */
+export const allTags = (days: Days, mode: Mode) =>
+  [...new Set([...mode.tags, ...sorted(days).flatMap((d) => [...d.tags, ...d.todos.flatMap(tagsOf)])])];
+
+export const cleanTag = (text: string) => text.trim().replace(/^#+\s*/, "");
+
+const sorted = (days: Days) => Object.values(days).sort((a, b) => a.date.localeCompare(b.date));
+
+/** 그날 실제로 한 일에 붙은 태그. 아직 안 한 일은 세지 않는다. */
+export const doneTags = (d: Day) => new Set([...d.tags, ...d.todos.filter((t) => t.done).flatMap(tagsOf)]);
+
+/** 한 번이라도 쓴 태그. 많이 쓴 것부터. */
+export const usedTags = (days: Days) => {
+  const n = new Map<string, number>();
+  for (const d of sorted(days)) for (const t of [...d.tags, ...d.todos.flatMap(tagsOf)]) n.set(t, (n.get(t) ?? 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1]).map(([t]) => t);
+};
+
+/** 한 태그로 한 일을 최근 날짜부터, 남은 할 일을 이른 날짜부터 모은다. */
+export const collect = (days: Days, tag: string) => {
+  const list = sorted(days).map((d) => ({ date: d.date, whole: d.tags.includes(tag), todos: d.todos.filter((t) => tagsOf(t).includes(tag)) }));
+  const done = list.map((d) => ({ ...d, todos: d.todos.filter((t) => t.done) })).filter((d) => d.whole || d.todos.length).reverse();
+  const left = list.map((d) => ({ ...d, todos: d.todos.filter((t) => !t.done) })).filter((d) => d.todos.length);
+  return { done, left, count: done.reduce((n, d) => n + d.todos.length, 0) };
+};

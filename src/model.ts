@@ -11,13 +11,14 @@ export type Session = {
   stale?: number;
 };
 /** 체크하면 그날의 작업 내용이 된다. */
-export type Todo = { id: string; text: string; done: boolean };
+export type Todo = { id: string; text: string; done: boolean; tags?: string[] };
 export type Day = {
   date: string; // 출근한 날짜, YYYY-MM-DD (현지 시간)
   sessions: Session[];
   todos: Todo[];
   /** 출근 예정 시각 HH:MM. 없으면 빈 문자열 */
   plan: string;
+  /** 예전에 하루 전체에 달던 태그. 새 태그는 할 일마다 붙는다. */
   tags: string[];
 };
 export type Days = Record<string, Day>;

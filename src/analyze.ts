@@ -1,3 +1,4 @@
+import { doneTags } from "./tags";
 import { dayTotal, isStale, monthCells, parseDate, shiftMonth, ymd, type Days } from "./model";
 
 export type Row = { label: string; value: number; days: number };
@@ -44,7 +45,7 @@ export const analyze = (days: Days, month: string, now: number, axis = 3) => {
   for (const date of dates) {
     const day = days[date];
     if (!day) continue;
-    day.tags.forEach((t) => tags.set(t, (tags.get(t) ?? 0) + 1));
+    doneTags(day).forEach((t) => tags.set(t, (tags.get(t) ?? 0) + 1));
     todos += day.todos.length;
     done += day.todos.filter((t) => t.done).length;
     if (day.sessions.length)

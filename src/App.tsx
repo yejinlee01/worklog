@@ -7,6 +7,7 @@ import { gapDays, lifetime, reachedDays, reachedHours, shiftDate, weekDates, wee
 import InstallApp from "./Install";
 import ModeSwitch from "./ModeSwitch";
 import { Grain } from "./Pencil";
+import TagView from "./TagView";
 import Week from "./Week";
 import type { Visit } from "./visits";
 import Visitors from "./Visitors";
@@ -34,7 +35,7 @@ const useNow = () => {
 /** 주소의 # 뒤로 화면을 구분해 새로고침해도 같은 화면이 열린다. */
 const useView = () =>
   useSyncExternalStore((cb) => { addEventListener("hashchange", cb); return () => removeEventListener("hashchange", cb); },
-    () => (location.hash === "#analysis" ? "analysis" : location.hash === "#visitors" ? "visitors" : /^#(friends$|invite-)/.test(location.hash) ? "friends" : "calendar"));
+    () => (location.hash === "#analysis" ? "analysis" : location.hash === "#tags" ? "tags" : location.hash === "#visitors" ? "visitors" : /^#(friends$|invite-)/.test(location.hash) ? "friends" : "calendar"));
 
 export type Notify = (text: string, undo?: () => void) => void;
 
@@ -183,6 +184,7 @@ export default function App({ openStore, account, social, loadVisits }: {
             <nav className="tabs" aria-label="화면">
               <a href="#calendar" aria-current={view === "calendar" ? "page" : undefined}>캘린더</a>
               <a href="#analysis" aria-current={view === "analysis" ? "page" : undefined}>분석</a>
+              <a href="#tags" aria-current={view === "tags" ? "page" : undefined}>{mode.tagTab}</a>
               {social && (
                 <a href="#friends" aria-current={view === "friends" ? "page" : undefined}>
                   친구{requests > 0 && <span className="badge" aria-label={`받은 신청 ${requests}개`}>{requests}</span>}
@@ -213,7 +215,7 @@ export default function App({ openStore, account, social, loadVisits }: {
             </div></div>}
           </div>}
 
-          {view === "visitors" ? <Visitors now={now} load={loadVisits!} /> : view === "friends" ? <Friends social={social!} friends={friends} now={now} notify={notify} /> : view === "analysis" ? ready && <Analysis key={mode.key + month} month={month} days={days} now={now} /> : <div className="span-view"
+          {view === "visitors" ? <Visitors now={now} load={loadVisits!} /> : view === "friends" ? <Friends social={social!} friends={friends} now={now} notify={notify} /> : view === "tags" ? ready && <TagView key={mode.key} days={days} today={today} onSelect={show} /> : view === "analysis" ? ready && <Analysis key={mode.key + month} month={month} days={days} now={now} /> : <div className="span-view"
             onTouchStart={(e) => { touch.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
             onTouchEnd={(e) => {
               if (!touch.current) return;

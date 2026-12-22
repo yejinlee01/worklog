@@ -10,7 +10,7 @@ const work = {
   startAt: "평균 출근 시각", run: "가장 긴 연속 출근", bands: "작업한 시간대", tagDays: "태그별 작업한 날", bestDay: "가장 오래 작업한 날", perDay: "날짜별 작업 시간", perWeek: "주별 작업 시간",
   bandNote: "에 가장 많이 작업했어요",
   todo: "할 일", todoPlaceholder: "할 일 적기", note: "작업 내용", noteEmpty: "할 일을 체크하면 여기에 쌓여요",
-  tag: "태그", tagPlaceholder: "새 태그", tags: ["작업", "포트폴리오", "자소서", "공부"],
+  tagTab: "태그", tagName: "태그가", tagPlaceholder: "새 태그", tags: ["작업", "포트폴리오", "자소서", "공부"],
   event: "작업실 출근",
   /** 분석 그래프의 눈금 간격(시간) */
   axis: 3,
@@ -30,7 +30,7 @@ export const WORKOUT: Mode = {
   startAt: "평균 시작 시각", run: "가장 긴 연속 운동", bands: "운동한 시간대", tagDays: "종류별 운동한 날", bestDay: "가장 오래 운동한 날", perDay: "날짜별 운동 시간", perWeek: "주별 운동 시간",
   bandNote: "에 가장 많이 운동했어요",
   todo: "운동 계획", todoPlaceholder: "예: 스쿼트 15개 3세트", note: "운동 내용", noteEmpty: "계획을 체크하면 여기에 쌓여요",
-  tag: "운동 종류", tagPlaceholder: "새 종류", tags: ["걷기", "달리기", "근력", "스트레칭"],
+  tagTab: "종류", tagName: "종류가", tagPlaceholder: "새 종류", tags: ["걷기", "달리기", "근력", "스트레칭"],
   event: "운동",
   axis: 0.5,
   staleHours: 5,

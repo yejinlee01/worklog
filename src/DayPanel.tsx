@@ -3,6 +3,8 @@ import type { Notify } from "./App";
 import { buildSession, dayTotal, emptyDay, fmtDur, hm, isStale, parseDate, ymd, type Day, type Days, type Session, type Todo } from "./model";
 import { useMode } from "./mode";
 import Plan from "./Plan";
+import TagPicker from "./TagPicker";
+import { allTags, tagsOf } from "./tags";
 import type { SaveState } from "./useWorklog";
 
 const title = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "long" });
@@ -26,11 +28,11 @@ export default function DayPanel({ date, days, now, disabled, save, update, noti
       </div>
       <fieldset disabled={disabled}>
         <Times {...{ date, day, days, now, total, update, notify }} />
-        <Todos {...{ date, day, update, notify }} />
+        <Todos {...{ date, day, days, update, notify }} />
         {date > ymd(now) && <Plan key="day" fixed={date} {...{ days, update, notify }} today={ymd(now)} />}
         {date === ymd(now) && day.sessions.length > 0 && day.sessions.every((s) => s.out !== null) &&
           <Plan key="next" {...{ days, update, notify }} today={date} />}
-        <Tags {...{ date, day, days, update }} />
+        <OldTags {...{ date, day, update }} />
       </fieldset>
       <p className="saved" role="status">
         {save === "error" ? <>저장하지 못했어요. <button className="text" onClick={retry}>다시 저장</button></>
@@ -133,9 +135,12 @@ function TimeForm({ date, days, now, prev, onSave, onCancel, onRemove }: {
 }
 
 /** 할 일과 작업 내용은 같은 목록이다. 체크하면 작업 내용으로 넘어가고, 풀면 할 일로 돌아온다. */
-function Todos({ date, day, update, notify }: { date: string; day: Day; update: Update; notify: Notify }) {
+function Todos({ date, day, days, update, notify }: { date: string; day: Day; days: Days; update: Update; notify: Notify }) {
   const mode = useMode();
   const [text, setText] = useState("");
+  const [tags, setTags] = useState<string[]>([]); // 지금 적는 할 일에 붙일 태그
+  const [tagging, setTagging] = useState<string | null>(null); // 태그를 고치는 할 일
+  const all = allTags(days, mode);
   const set = (fn: (t: Todo[]) => Todo[]) => update(date, (d) => ({ ...d, todos: fn(d.todos) }));
   const remove = (t: Todo) => {
     const i = day.todos.indexOf(t);
@@ -150,12 +155,17 @@ function Todos({ date, day, update, notify }: { date: string; day: Day; update: 
   const list = (done: boolean) => (
     <ul className="todos">
       {day.todos.filter((t) => t.done === done).map((t) => (
-        <li key={t.id} className="row">
-          <label>
-            <input id={`todo-${t.id}`} type="checkbox" checked={t.done} onChange={() => toggle(t)} />
-            <span>{t.text}</span>
-          </label>
-          <button className="text" aria-label={`${t.text} 삭제`} onClick={() => remove(t)}>삭제</button>
+        <li key={t.id}>
+          <div className="row">
+            <label>
+              <input id={`todo-${t.id}`} type="checkbox" checked={t.done} onChange={() => toggle(t)} />
+              <span>{t.text}{tagsOf(t).length > 0 && <small>{tagsOf(t).join(", ")}</small>}</span>
+            </label>
+            <button className="text" aria-expanded={tagging === t.id} aria-label={`${t.text} ${mode.tagTab}`} onClick={() => setTagging(tagging === t.id ? null : t.id)}>{tagging === t.id ? "닫기" : mode.tagTab}</button>
+            <button className="text" aria-label={`${t.text} 삭제`} onClick={() => remove(t)}>삭제</button>
+          </div>
+          {tagging === t.id && <TagPicker id="tag-edit" label={`${t.text} ${mode.tagTab}`} all={all} value={tagsOf(t)}
+            onChange={(next) => set((list) => list.map((x) => (x.id === t.id ? { ...x, tags: next } : x)))} />}
         </li>
       ))}
     </ul>
@@ -168,12 +178,14 @@ function Todos({ date, day, update, notify }: { date: string; day: Day; update: 
         <form className="inline" onSubmit={(e) => {
           e.preventDefault();
           const v = text.trim();
-          if (v) set((l) => [...l, { id: crypto.randomUUID(), text: v, done: false }]);
+          if (v) set((l) => [...l, { id: crypto.randomUUID(), text: v, done: false, ...(tags.length > 0 && { tags }) }]);
           setText("");
+          setTags([]);
         }}>
           <input id="todo-new" aria-label={`새 ${mode.todo}`} placeholder={mode.todoPlaceholder} maxLength={200} enterKeyHint="done" value={text} onChange={(e) => setText(e.target.value)} />
           <button className="text">추가</button>
         </form>
+        {text.trim() && <TagPicker id="tag-new" label={`새 ${mode.todo} ${mode.tagTab}`} all={all} value={tags} onChange={setTags} />}
       </section>
       <section className="work">
         <h3>{mode.note}</h3>
@@ -183,27 +195,18 @@ function Todos({ date, day, update, notify }: { date: string; day: Day; update: 
   );
 }
 
-function Tags({ date, day, days, update }: { date: string; day: Day; days: Days; update: Update }) {
+/** 예전에 하루 전체에 단 태그. 달려 있는 날에만 보이고, 떼어 낼 수만 있다. */
+function OldTags({ date, day, update }: { date: string; day: Day; update: Update }) {
   const mode = useMode();
-  const [text, setText] = useState("");
-  const all = [...new Set([...mode.tags, ...Object.values(days).flatMap((d) => d.tags)])];
-  const toggle = (t: string) =>
-    update(date, (d) => ({ ...d, tags: d.tags.includes(t) ? d.tags.filter((x) => x !== t) : [...d.tags, t] }));
+  if (!day.tags.length) return null;
   return (
     <section>
-      <h3>{mode.tag}</h3>
-      <div className="tags">
-        {all.map((t) => <button key={t} aria-pressed={day.tags.includes(t)} onClick={() => toggle(t)}>{t}</button>)}
-      </div>
-      <form className="inline" onSubmit={(e) => {
-        e.preventDefault();
-        const t = text.trim();
-        if (t && !day.tags.includes(t)) toggle(t);
-        setText("");
-      }}>
-        <input id="tag-new" aria-label={mode.tagPlaceholder} placeholder={mode.tagPlaceholder} maxLength={20} value={text} onChange={(e) => setText(e.target.value)} />
-        <button className="text">추가</button>
-      </form>
+      <h3>하루 전체에 붙인 {mode.tagTab}</h3>
+      <ul>
+        {day.tags.map((t) => (
+          <li key={t} className="row">{t}<button className="text" aria-label={`${t} 떼기`} onClick={() => update(date, (d) => ({ ...d, tags: d.tags.filter((x) => x !== t) }))}>떼기</button></li>
+        ))}
+      </ul>
     </section>
   );
 }

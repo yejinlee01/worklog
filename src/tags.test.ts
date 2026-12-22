@@ -1,0 +1,34 @@
+import { expect, it } from "vitest";
+import { analyze } from "./analyze";
+import { WORK } from "./mode";
+import { at, emptyDay, type Days, type Todo } from "./model";
+import { clean } from "./store";
+import { allTags, cleanTag, collect, usedTags } from "./tags";
+
+const todo = (text: string, done: boolean, tags?: string[]): Todo => ({ id: text, text, done, ...(tags && { tags }) });
+const day = (date: string, todos: Todo[], tags: string[] = []): Days => ({ [date]: { ...emptyDay(date), todos, tags } });
+const days: Days = {
+  ...day("2026-12-05", [todo("표지", true, ["포트폴리오"]), todo("운동복 빨래", true)]),
+  ...day("2026-12-02", [todo("도면", true, ["포트폴리오", "졸업"]), todo("인쇄", false, ["포트폴리오"])]),
+  ...day("2026-11-20", [todo("독서", true)], ["공부"]),
+};
+
+it("태그로 한 일만 최근 날짜부터 모으고, 남은 할 일은 따로 둔다", () => {
+  const c = collect(days, "포트폴리오");
+  expect(c.done.map((d) => [d.date, d.todos.map((t) => t.text)])).toEqual([["2026-12-05", ["표지"]], ["2026-12-02", ["도면"]]]);
+  expect(c.left.map((d) => [d.date, d.todos.map((t) => t.text)])).toEqual([["2026-12-02", ["인쇄"]]]);
+  expect(c.count).toBe(2);
+});
+it("예전에 하루 전체에 단 태그도 잃지 않는다", () => {
+  expect(collect(days, "공부").done).toEqual([{ date: "2026-11-20", whole: true, todos: [] }]);
+  expect(usedTags(days)).toEqual(["포트폴리오", "공부", "졸업"]);
+  expect(clean(days["2026-11-20"])).toEqual(days["2026-11-20"]);
+});
+it("고를 태그는 기본 태그 뒤에 만든 태그가 겹치지 않게 온다", () => {
+  expect(allTags(days, WORK)).toEqual([...WORK.tags, "졸업"]);
+  expect(cleanTag("  #졸업 ")).toBe("졸업");
+});
+it("태그별 작업한 날은 끝낸 일의 태그로 센다", () => {
+  const a = analyze({ ...days, ...day("2026-12-07", [todo("제출", false, ["졸업"])]) }, "2026-12", at("2026-12-10", "12:00"));
+  expect(a.tags.map((t) => [t.label, t.value])).toEqual([["포트폴리오", 2], ["졸업", 1]]);
+});
