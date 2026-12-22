@@ -1,1 +1,28 @@
-# worklog
+# 작업일지
+
+출근·퇴근 시간과 그날 한 작업을 기록하는 웹앱.
+
+- `npm install` 후 `npm run dev`: 개발 서버
+- `npm test`: 시간 계산 테스트
+- `npm run build`: 배포용 빌드 (`dist/`)
+- `npm run build:preview`: 미리보기용 단일 HTML (`dist-preview/`)
+
+## 배포
+
+`main`에 올리면 깃허브 액션이 테스트와 빌드를 거쳐 깃허브 페이지에 배포한다. 저장소 설정의 Pages에서 Source를 `GitHub Actions`로 한 번 골라 둔다. 배포된 주소에서 휴대폰이나 PC에 앱으로 설치할 수 있다.
+
+## 구글 로그인 (Firebase)
+
+1. Firebase 콘솔에서 프로젝트를 만들고 Authentication의 Google 로그인과 Firestore를 켠다.
+2. Authentication의 승인된 도메인에 배포 주소(`아이디.github.io`)를 넣는다.
+3. `.env.example`을 `.env.production`으로 복사해 설정값을 넣는다. 이 값은 브라우저에 공개되는 식별자라 저장소에 있어도 된다. 기록은 `firestore.rules`가 지킨다. 값이 없으면 로그인 없이 기기에만 저장한다.
+4. Firestore의 규칙에 `firestore.rules`를 붙여 넣고 `ADMIN_EMAIL`을 관리자 구글 이메일로 바꾼다. 이메일은 저장소에 올리지 않는다.
+
+## 데이터 구조와 공개 범위
+
+- `users/{uid}/days`: 작업 기록 전체. 본인만 읽는다.
+- `shares/{uid}/months`: 날짜별 작업 시간(분)만. 본인과 수락한 친구만 읽는다.
+- `users/{uid}/workouts`: 운동 기록. 본인만 읽고, 친구에게는 시간도 보이지 않는다.
+- `cheers`: 친구에게 보낸 응원 날짜. 보낸 사람과 받은 사람만 읽는다.
+- `friendships`, `profiles`, `codes`: 친구 관계, 별명, 초대 코드
+- `visits`: 방문 집계. 관리자만 읽는다.

@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // 방문자 통계를 볼 수 있는 유일한 계정. 배포 전에 ADMIN_EMAIL을 본인 구글 이메일로 바꾼다.
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'ADMIN_EMAIL';
+    }
+
+    // 작업 기록은 본인만 읽고 쓴다. 관리자도 다른 사람의 기록은 볼 수 없다.
+    match /users/{uid}/days/{date} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.date == date;
+    }
+
+    // 운동 기록도 본인만 본다. 친구에게는 시간도 공개하지 않는다.
+    match /users/{uid}/workouts/{date} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.date == date;
+    }
+
+    function me() { return request.auth.uid; }
+    function pair(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
+    function friendship(other) { return /databases/$(db)/documents/friendships/$(pair(me(), other)); }
+
+    // 친구에게 보이는 것은 날짜별 작업 시간(분)뿐이다. 할 일, 작업 내용, 출퇴근 시각은 여기에 없다.
+    match /shares/{uid}/months/{month} {
+      allow read: if request.auth != null
+        && (me() == uid || get(friendship(uid)).data.status == 'accepted');
+      allow create, update: if request.auth != null && me() == uid
+        && request.resource.data.keys().hasOnly(['days']) && request.resource.data.days is map;
+      allow delete: if request.auth != null && me() == uid;
+    }
+
+    // 응원: 수락한 친구에게만 보낼 수 있고, 보낸 사람과 받은 사람만 본다. 날짜만 담는다.
+    match /cheers/{to}/from/{from} {
+      allow get: if request.auth != null && (me() == to || me() == from);
+      allow create, update: if request.auth != null && me() == from
+        && get(friendship(to)).data.status == 'accepted'
+        && request.resource.data.keys().hasOnly(['date'])
+        && request.resource.data.date is string && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+      allow delete: if request.auth != null && me() == from;
+    }
+
+    match /profiles/{uid} {
+      allow get: if request.auth != null && (me() == uid || exists(friendship(uid)));
+      allow create, update: if request.auth != null && me() == uid
+        && request.resource.data.keys().hasOnly(['name', 'code'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 20;
+    }
+
+    // 초대 코드는 정확히 알아야 조회된다. 목록 조회는 막는다.
+    match /codes/{code} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null && code.size() == 10
+        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == me();
+      allow delete: if request.auth != null && resource.data.uid == me();
+    }
+
+    match /friendships/{id} {
+      allow read, delete: if request.auth != null && me() in resource.data.members;
+      // 상대의 초대 코드를 알아야 신청할 수 있다.
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['members', 'from', 'status', 'code'])
+        && request.resource.data.members.size() == 2
+        && request.resource.data.members[0] < request.resource.data.members[1]
+        && id == request.resource.data.members[0] + '_' + request.resource.data.members[1]
+        && request.resource.data.from == me() && me() in request.resource.data.members
+        && request.resource.data.status == 'pending'
+        && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.uid in request.resource.data.members
+        && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.uid != me();
+      // 신청을 받은 사람만 수락할 수 있다.
+      allow update: if request.auth != null && me() in resource.data.members && me() != resource.data.from
+        && resource.data.status == 'pending' && request.resource.data.status == 'accepted'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+    }
+
+    // 방문 기록: 누구나 남길 수 있지만 읽는 것은 관리자만 된다. 이름, 이메일, IP는 담지 않는다.
+    match /visits/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['date', 'visitor', 'mobile', 'first', 'member', 'at'])
+        && request.resource.data.keys().hasAll(['date', 'visitor', 'mobile', 'first', 'member', 'at'])
+        && request.resource.data.date is string && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.visitor is string && request.resource.data.visitor.size() == 36
+        && id == request.resource.data.date + '_' + request.resource.data.visitor
+        && request.resource.data.mobile is bool
+        && request.resource.data.first is bool
+        && request.resource.data.member is bool
+        && request.resource.data.at == request.time;
+      // 같은 날 나중에 로그인한 경우만 표시를 바꿀 수 있다.
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['member'])
+        && request.resource.data.member == true && request.auth != null;
+    }
+
+    // 화면에 방문자 탭을 띄울지 확인하는 용도
+    match /admin/me { allow get: if isAdmin(); }
+  }
+}
