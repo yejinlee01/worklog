@@ -1,5 +1,5 @@
 // 설치한 앱이 인터넷 없이도 열리게 한다. 기록 자체는 Firestore가 기기에 따로 보관한다.
-const CACHE = "worklog-v1";
+const CACHE = "worklog-v2";
 const FONT = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
 const ours = (url) => url.startsWith(self.registration.scope) || FONT.test(url);
 const put = async (key, res) => {

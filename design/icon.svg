@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5247"/><stop offset="1" stop-color="#f63a30"/></linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#fdeeec"/></linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#fbd8d6"/><stop offset="1" stop-color="#fde6e4"/></linearGradient>
+    <linearGradient id="leaf" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#fff3f1"/><stop offset="1" stop-color="#f9c4bf"/></linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#a3140c" flood-opacity=".32"/></filter>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <g filter="url(#soft)">
+    <path d="M133 190V108Q133 97 146 98C200 102 246 140 256 212Z" fill="url(#leaf)"/>
+    <path d="M133 190V108Q133 97 146 98C200 102 246 140 256 212Z" transform="matrix(-1 0 0 1 512 0)" fill="url(#leaf)"/>
+    <path d="M256 210L99 156Q85 152 85 167V346Q85 358 96 362L256 425Z" fill="url(#left)"/>
+    <path d="M256 210L413 156Q427 152 427 167V346Q427 358 416 362L256 425Z" fill="url(#right)"/>
+  </g>
+</svg>
