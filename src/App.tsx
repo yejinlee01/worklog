@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Analysis from "./Analysis";
 import Calendar from "./Calendar";
+import { arriving, leaving, moveTodos } from "./carry";
 import DayPanel from "./DayPanel";
 import { dayTotal, findOpen, fmtDur, hm, isStale, monthStats, parseDate, shiftMonth, ymd, type Session } from "./model";
 import { gapDays, lifetime, reachedDays, reachedHours, shiftDate, weekDates, weekOf } from "./habit";
@@ -13,6 +14,7 @@ import Week from "./Week";
 import type { Visit } from "./visits";
 import Visitors from "./Visitors";
 import Friends from "./Friends";
+import FriendsNow from "./FriendsNow";
 import { slotOf, useFriendships, usePublish, type Social } from "./social";
 import { ModeProvider, WORK, WORKOUT, type Mode } from "./mode";
 import type { OpenStore } from "./store";
@@ -129,12 +131,19 @@ export default function App({ openStore, account, social, loadVisits }: {
     return () => removeEventListener("keydown", onKey);
   }, [sheetOpen, close, move]);
 
+  /** 퇴근하면 못 끝낸 할 일을 다음날로 넘긴다. 운동 계획은 넘기지 않는다. */
+  const carry = (date: string) => {
+    const t = ymd(Date.now()), moves = mode.key === "work" ? leaving(days, date, t) : [];
+    return { text: moves.length ? `못 끝낸 할 일 ${moves.length}개는 ${moves[0].to === t ? "오늘" : "내일"}로 넘겼어요` : "", undo: moveTodos(moves, update) };
+  };
+
   const checkIn = () => {
     const t = Date.now();
     const date = ymd(t);
     const session: Session = { id: crypto.randomUUID(), in: t, out: null, inManual: false, outManual: false, ...(mode.staleHours !== WORK.staleHours && { stale: mode.staleHours * 3600e3 }) };
     setNow(t);
     update(date, (d) => ({ ...d, sessions: [...d.sessions, session] }));
+    const giveBack = moveTodos(mode.key === "work" ? arriving(days, date) : [], update);
     setSelected(date);
     setShown(date);
     // 색연필 동그라미가 그려지는 오늘 칸을 보여 준다
@@ -142,8 +151,10 @@ export default function App({ openStore, account, social, loadVisits }: {
       block: isWide ? "nearest" : "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
     const before = lifetime(days, t).days;
     const extra = reachedDays(before, before + (days[date]?.sessions.length ? 0 : 1), mode);
-    notify(`${hm(t)} ${mode.started}${extra && `. ${extra}`}`, () =>
-      update(date, (d) => ({ ...d, sessions: d.sessions.filter((s) => s.id !== session.id) })));
+    notify(`${hm(t)} ${mode.started}${extra && `. ${extra}`}`, () => {
+      update(date, (d) => ({ ...d, sessions: d.sessions.filter((s) => s.id !== session.id) }));
+      giveBack();
+    });
   };
 
   const checkOut = () => {
@@ -154,9 +165,10 @@ export default function App({ openStore, account, social, loadVisits }: {
       update(date, (d) => ({ ...d, sessions: d.sessions.map((s) => (s.id === session.id ? { ...s, out, outManual: false } : s)) }));
     setNow(t);
     setOut(t);
+    const carried = carry(date);
     show(date);
     const extra = reachedHours(days, t - session.in, t); // 작업 중인 시간도 누적에 들어 있다
-    notify(`${hm(t)} ${mode.stopped}${extra && `. ${extra}`}`, () => { setOut(null); close(); });
+    notify([`${hm(t)} ${mode.stopped}`, carried.text, extra].filter(Boolean).join(". "), () => { setOut(null); carried.undo(); close(); });
   };
 
   const dates = weekly ? weekDates(week).filter((d) => days[d]?.sessions.length) : [];
@@ -168,7 +180,7 @@ export default function App({ openStore, account, social, loadVisits }: {
   const todayTotal = dayTotal(days[today], now);
   const panel = (
     <DayPanel key={mode.key + selected} date={selected} days={days} now={now} disabled={!ready} save={save}
-      hidden={hidden} hideTag={hideTag} update={update} notify={notify} retry={retry} onClose={isWide ? undefined : close} />
+      hidden={hidden} hideTag={hideTag} carry={carry} update={update} notify={notify} retry={retry} onClose={isWide ? undefined : close} />
   );
 
   return (
@@ -199,6 +211,8 @@ export default function App({ openStore, account, social, loadVisits }: {
             <p className="notice" role="alert">기록을 불러오지 못했어요. <button className="text" onClick={retry}>다시 시도</button></p>
           )}
 
+          {view === "calendar" && social && friends.list && <FriendsNow social={social} list={friends.list} now={now} />}
+
           {(view === "calendar" || view === "analysis") && <div className="mast"><nav className="months" aria-label={weekly ? "주 이동" : "월 이동"}>
             <strong aria-live="polite" className={weekly ? "range" : undefined}>{weekly ? `${md(week)} – ${md(weekDates(week)[6])}` : `${y}년 ${m}월`}</strong>
             {!here && (
@@ -216,7 +230,7 @@ export default function App({ openStore, account, social, loadVisits }: {
             </div></div>}
           </div>}
 
-          {view === "visitors" ? <Visitors now={now} load={loadVisits!} /> : view === "friends" ? <Friends social={social!} friends={friends} now={now} notify={notify} /> : view === "tags" ? ready && <TagView key={mode.key} days={days} today={today} onSelect={show} /> : view === "analysis" ? ready && <Analysis key={mode.key + month} month={month} days={days} now={now} /> : <div className="span-view"
+          {view === "visitors" ? <Visitors now={now} load={loadVisits!} /> : view === "friends" ? <Friends social={social!} friends={friends} now={now} notify={notify} /> : view === "tags" ? ready && <TagView key={mode.key} days={days} today={today} save={save} onSelect={show} update={update} notify={notify} retry={retry} /> : view === "analysis" ? ready && <Analysis key={mode.key + month} month={month} days={days} now={now} /> : <div className="span-view"
             onTouchStart={(e) => { touch.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
             onTouchEnd={(e) => {
               if (!touch.current) return;

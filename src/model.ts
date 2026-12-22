@@ -11,7 +11,11 @@ export type Session = {
   stale?: number;
 };
 /** 체크하면 그날의 작업 내용이 된다. */
-export type Todo = { id: string; text: string; done: boolean; tags?: string[] };
+export type Todo = {
+  id: string; text: string; done: boolean; tags?: string[];
+  /** 못 끝내고 넘어온 일이면 넘어오기 전 날짜 */
+  carried?: string;
+};
 export type Day = {
   date: string; // 출근한 날짜, YYYY-MM-DD (현지 시간)
   sessions: Session[];
@@ -48,6 +52,12 @@ export const at = (date: string, time: string, plusDays = 0) => {
 };
 
 export const emptyDay = (date: string): Day => ({ date, sessions: [], todos: [], plan: "", tags: [] });
+
+/** 체크를 바꾸고, 체크한 차례대로 쌓이도록 맨 뒤로 보낸다. */
+export const toggleTodo = (d: Day, id: string): Day => {
+  const t = d.todos.find((x) => x.id === id);
+  return t ? { ...d, todos: [...d.todos.filter((x) => x.id !== id), { ...t, done: !t.done }] } : d;
+};
 
 export const isStale = (s: Session, now: number) => s.out === null && now - s.in >= (s.stale ?? STALE);
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Notify } from "./App";
-import { buildSession, dayTotal, emptyDay, fmtDur, hm, isStale, parseDate, ymd, type Day, type Days, type Session, type Todo } from "./model";
+import { buildSession, dayTotal, emptyDay, fmtDur, hm, isStale, parseDate, toggleTodo, ymd, type Day, type Days, type Session, type Todo } from "./model";
 import { useMode } from "./mode";
 import Plan from "./Plan";
 import TagPicker from "./TagPicker";
@@ -10,11 +10,13 @@ import type { SaveState } from "./useWorklog";
 const title = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "long" });
 
 type Update = (date: string, fn: (d: Day) => Day) => void;
+/** 못 끝낸 할 일을 다음날로 넘기고, 알릴 말과 되돌리기를 돌려준다. */
+type Carry = (date: string) => { text: string; undo: () => void };
 
-export default function DayPanel({ date, days, now, disabled, save, hidden, hideTag, update, notify, retry, onClose }: {
+export default function DayPanel({ date, days, now, disabled, save, hidden, hideTag, carry, update, notify, retry, onClose }: {
   date: string; days: Days; now: number; disabled: boolean; save: SaveState;
   hidden: string[]; hideTag: (tag: string, hide: boolean) => Promise<void>;
-  update: Update; notify: Notify; retry: () => void; onClose?: () => void;
+  carry: Carry; update: Update; notify: Notify; retry: () => void; onClose?: () => void;
 }) {
   const day = days[date] ?? emptyDay(date);
   const total = dayTotal(day, now);
@@ -28,11 +30,9 @@ export default function DayPanel({ date, days, now, disabled, save, hidden, hide
         {onClose && <button className="text" onClick={onClose}>완료</button>}
       </div>
       <fieldset disabled={disabled}>
-        <Times {...{ date, day, days, now, total, update, notify }} />
+        <Times {...{ date, day, days, now, total, carry, update, notify }} />
         <Todos {...{ date, day, days, hidden, hideTag, update, notify }} />
-        {date > ymd(now) && <Plan key="day" fixed={date} {...{ days, update, notify }} today={ymd(now)} />}
-        {date === ymd(now) && day.sessions.length > 0 && day.sessions.every((s) => s.out !== null) &&
-          <Plan key="next" {...{ days, update, notify }} today={date} />}
+        {date > ymd(now) && <Plan {...{ date, days, update, notify }} />}
         <OldTags {...{ date, day, update }} />
       </fieldset>
       <p className="saved" role="status">
@@ -43,8 +43,8 @@ export default function DayPanel({ date, days, now, disabled, save, hidden, hide
   );
 }
 
-function Times({ date, day, days, now, total, update, notify }: {
-  date: string; day: Day; days: Days; now: number; total: number; update: Update; notify: Notify;
+function Times({ date, day, days, now, total, carry, update, notify }: {
+  date: string; day: Day; days: Days; now: number; total: number; carry: Carry; update: Update; notify: Notify;
 }) {
   const mode = useMode();
   const [editing, setEditing] = useState<string | null>(null); // 세션 id 또는 "new"
@@ -53,6 +53,11 @@ function Times({ date, day, days, now, total, update, notify }: {
   const commit = (s: Session) => {
     update(date, (d) => ({ ...d, sessions: [...d.sessions.filter((x) => x.id !== s.id), s] }));
     setEditing(null);
+    // 비어 있던 퇴근 시간을 적은 것도 퇴근이다
+    if (s.out !== null && day.sessions.some((x) => x.id === s.id && x.out === null)) {
+      const { text, undo } = carry(date);
+      if (text) notify(text, undo);
+    }
   };
   const remove = (s: Session) => {
     update(date, (d) => ({ ...d, sessions: d.sessions.filter((x) => x.id !== s.id) }));
@@ -161,10 +166,13 @@ function Todos({ date, day, days, hidden, hideTag, update, notify }: {
     notify(`‘${t.text}’ 지웠어요`, () => set((list) => [...list.slice(0, i), t, ...list.slice(i)]));
   };
   const toggle = (t: Todo) => {
-    // 체크한 차례대로 쌓이도록 맨 뒤로 보낸다
-    set((list) => [...list.filter((x) => x.id !== t.id), { ...t, done: !t.done }]);
+    update(date, (d) => toggleTodo(d, t.id));
     requestAnimationFrame(() => document.getElementById(`todo-${t.id}`)?.focus({ preventScroll: true }));
   };
+  const note = (t: Todo) => [
+    tagsOf(t).join(", "),
+    !t.done && t.carried && `${Number(t.carried.slice(5, 7))}월 ${Number(t.carried.slice(8))}일에서 넘어왔어요`,
+  ].filter(Boolean).join(" · ");
   const list = (done: boolean) => (
     <ul className="todos">
       {day.todos.filter((t) => t.done === done).map((t) => (
@@ -172,7 +180,7 @@ function Todos({ date, day, days, hidden, hideTag, update, notify }: {
           <div className="row">
             <label>
               <input id={`todo-${t.id}`} type="checkbox" checked={t.done} onChange={() => toggle(t)} />
-              <span>{t.text}{tagsOf(t).length > 0 && <small>{tagsOf(t).join(", ")}</small>}</span>
+              <span>{t.text}{note(t) && <small>{note(t)}</small>}</span>
             </label>
             <button className="text" aria-expanded={tagging === t.id} aria-label={`${t.text} ${mode.tagTab}`} onClick={() => setTagging(tagging === t.id ? null : t.id)}>{tagging === t.id ? "닫기" : mode.tagTab}</button>
             <button className="text" aria-label={`${t.text} 삭제`} onClick={() => remove(t)}>삭제</button>

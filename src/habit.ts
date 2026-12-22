@@ -5,7 +5,6 @@ export const shiftDate = (date: string, n: number) => {
   const d = parseDate(date);
   return ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
 };
-export const nextDay = (date: string) => shiftDate(date, 1);
 export const weekOf = (date: string) => shiftDate(date, -parseDate(date).getDay());
 const attended = (d?: Day) => !!d?.sessions.length;
 export const weekDates = (week: string) => Array.from({ length: 7 }, (_, i) => shiftDate(week, i));
@@ -36,10 +35,7 @@ export const gapDays = (days: Days, today: string, now: number) => {
   return Math.round((parseDate(today).getTime() - parseDate(last).getTime()) / 86400e3);
 };
 
-export const nextPlan = (days: Days, today: string) =>
-  Object.values(days).filter((d) => d.plan && d.date > today).sort((a, b) => a.date.localeCompare(b.date))[0];
-
-/** 최근 출근 시각을 10분 단위로. 다음 출근 시간의 기본값으로 쓴다. */
+/** 최근 출근 시각을 10분 단위로. 예정 시간의 기본값으로 쓴다. */
 export const usualStart = (days: Days) => {
   const last = Object.values(days).filter(attended).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
   if (!last) return "10:00";

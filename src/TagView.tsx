@@ -1,12 +1,17 @@
 import { useState } from "react";
+import type { Notify } from "./App";
 import { useMode } from "./mode";
-import { parseDate, type Days } from "./model";
+import { parseDate, toggleTodo, type Day, type Days, type Todo } from "./model";
 import { collect, usedTags } from "./tags";
+import type { SaveState } from "./useWorklog";
 
 const name = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "short" });
 
-/** 태그 하나를 골라 그동안 한 일을 날짜별로 모아 본다. */
-export default function TagView({ days, today, onSelect }: { days: Days; today: string; onSelect: (date: string) => void }) {
+/** 태그 하나를 골라 그동안 한 일을 날짜별로 모아 보고, 바로 체크한다. */
+export default function TagView({ days, today, save, onSelect, update, notify, retry }: {
+  days: Days; today: string; save: SaveState; onSelect: (date: string) => void;
+  update: (date: string, fn: (d: Day) => Day) => void; notify: Notify; retry: () => void;
+}) {
   const mode = useMode();
   const used = usedTags(days);
   const [picked, setPicked] = useState(used[0]);
@@ -21,15 +26,24 @@ export default function TagView({ days, today, onSelect }: { days: Days; today: 
     );
 
   const { done, left, count } = collect(days, tag);
+  const toggle = (date: string, t: Todo) => {
+    const flip = () => update(date, (d) => toggleTodo(d, t.id));
+    flip();
+    notify(t.done ? `‘${t.text}’ ${mode.todo}로 되돌렸어요` : `‘${t.text}’ 끝냈어요`, flip);
+    requestAnimationFrame(() => document.getElementById(`tagged-${t.id}`)?.focus({ preventScroll: true }));
+  };
   const list = (rows: typeof done) => (
-    <ul className="collected">
+    <ul className="collected todos">
       {rows.map((d) => (
         <li key={d.date}>
-          <button onClick={() => onSelect(d.date)}>
-            <span className="wd">{d.date.slice(0, 4) !== today.slice(0, 4) && `${d.date.slice(0, 4)}년 `}{name.format(parseDate(d.date))}</span>
-            {d.todos.map((t) => <span key={t.id}>{t.text}</span>)}
-            {d.whole && !d.todos.length && <span className="left">하루 전체에 붙인 {mode.tagTab}</span>}
-          </button>
+          <button className="wd" onClick={() => onSelect(d.date)}>{d.date.slice(0, 4) !== today.slice(0, 4) && `${d.date.slice(0, 4)}년 `}{name.format(parseDate(d.date))}</button>
+          {d.todos.map((t) => (
+            <label key={t.id}>
+              <input id={`tagged-${t.id}`} type="checkbox" checked={t.done} onChange={() => toggle(d.date, t)} />
+              <span>{t.text}</span>
+            </label>
+          ))}
+          {d.whole && !d.todos.length && <p className="hint">하루 전체에 붙인 {mode.tagTab}</p>}
         </li>
       ))}
     </ul>
@@ -41,8 +55,9 @@ export default function TagView({ days, today, onSelect }: { days: Days; today: 
       </div>
       <h2 aria-live="polite">{tag}</h2>
       <p className="summary">{done.length ? <>{count > 0 && <>한 일 <b>{count}개</b> · </>}<b>{done.length}일</b></> : "아직 끝낸 일이 없어요"}</p>
-      {done.length > 0 && list(done)}
+      {save === "error" && <p className="notice" role="alert">저장하지 못했어요. <button className="text" onClick={retry}>다시 저장</button></p>}
       {left.length > 0 && <section><h3>남은 {mode.todo}</h3>{list(left)}</section>}
+      {done.length > 0 && <section><h3>한 일</h3>{list(done)}</section>}
     </div>
   );
 }

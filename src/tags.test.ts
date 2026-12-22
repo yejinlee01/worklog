@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { analyze } from "./analyze";
 import { WORK, WORKOUT } from "./mode";
-import { at, emptyDay, type Days, type Todo } from "./model";
+import { at, emptyDay, toggleTodo, type Days, type Todo } from "./model";
 import { clean } from "./store";
 import { allTags, cleanTag, collect, usedTags } from "./tags";
 
@@ -38,4 +38,11 @@ it("기본 태그든 만든 태그든 지우면 목록에서 빠지고, 붙인 �
 it("태그별 작업한 날은 끝낸 일의 태그로 센다", () => {
   const a = analyze({ ...days, ...day("2026-12-07", [todo("제출", false, ["졸업"])]) }, "2026-12", at("2026-12-10", "12:00"));
   expect(a.tags.map((t) => [t.label, t.value])).toEqual([["포트폴리오", 2], ["졸업", 1]]);
+});
+it("태그 화면에서 체크하면 태그를 지닌 채 한 일로 옮겨지고, 다시 누르면 돌아온다", () => {
+  const d = toggleTodo(days["2026-12-02"], "인쇄"), next = { ...days, "2026-12-02": d };
+  expect(collect(next, "포트폴리오").left).toEqual([]);
+  expect(collect(next, "포트폴리오").count).toBe(3);
+  expect(collect({ ...days, "2026-12-02": toggleTodo(d, "인쇄") }, "포트폴리오").left).toHaveLength(1);
+  expect(toggleTodo(d, "없는 id")).toBe(d);
 });
