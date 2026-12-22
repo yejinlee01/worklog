@@ -14,6 +14,20 @@ export const leaving = (days: Days, date: string, today: string): Move[] => {
 };
 
 /**
+ * 날이 바뀌면 지난 날에 남은 할 일을 모두 오늘로 가져온다. 퇴근하지 않았거나, 퇴근한 뒤에 적었거나, 쉬는 날에 적은 것도 온다.
+ * 아직 작업 중인 날(working)은 퇴근할 때 넘기므로 둔다. 같은 반복이 여러 날 밀렸으면 가장 최근 것만 가져온다.
+ */
+export const overdue = (days: Days, today: string, working?: string): Move[] => {
+  const seen = new Set((days[today]?.todos ?? []).map((t) => t.rule).filter(Boolean));
+  return Object.values(days).filter((d) => d.date < today && d.date !== working).sort((a, b) => b.date.localeCompare(a.date))
+    .flatMap((d) => d.todos.flatMap((t): Move[] => {
+      if (t.done || (t.rule && seen.has(t.rule))) return [];
+      if (t.rule) seen.add(t.rule);
+      return [{ from: d.date, to: today, before: t, after: { ...t, carried: d.date } }];
+    }));
+};
+
+/**
  * 출근할 때 따라오는 할 일. 넘어간 날에 출근하지 않아 남아 있던 것과,
  * 같은 날 다시 출근해서 도로 가져올 것. 날짜에 직접 적은 할 일은 건드리지 않는다.
  */

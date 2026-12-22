@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { arriving, leaving, moveTodos } from "./carry";
+import { arriving, leaving, moveTodos, overdue } from "./carry";
 import { emptyDay, type Day, type Days, type Todo } from "./model";
 
 const todo = (id: string, done = false, more: Partial<Todo> = {}): Todo => ({ id, text: id, done, ...more });
@@ -42,4 +42,20 @@ it("같은 날 다시 출근하면 내일로 넘긴 일을 도로 가져온다",
 it("매일 반복하는 일은 다음날 것이 이미 있으면 넘기지 않는다", () => {
   const b = book({ "2026-12-22": [todo("a", false, { rule: "x" }), todo("b", false, { rule: "y" })], "2026-12-23": [todo("c", false, { rule: "x" })] });
   expect(leaving(b.days, "2026-12-22", "2026-12-22").map((m) => m.before.id)).toEqual(["b"]);
+});
+it("날이 바뀌면 지난 날에 남은 할 일을 모두 오늘로 가져온다", () => {
+  const b = book({
+    "2026-12-20": [todo("쉬는 날에 적은 일"), todo("월요일 반복 1", false, { rule: "m" })], "2026-12-21": [todo("월요일 반복 2", false, { rule: "m" }), todo("매일 1", false, { rule: "d" })],
+    "2026-12-22": [todo("퇴근 뒤에 적은 일", false, { tags: ["과제"] }), todo("끝", true)],
+    "2026-12-23": [todo("매일 2", false, { rule: "d" })], "2026-12-28": [todo("앞날")],
+  });
+  moveTodos(overdue(b.days, "2026-12-23"), b.update);
+  expect(b.ids("2026-12-23")).toEqual(["매일 2", "퇴근 뒤에 적은 일", "월요일 반복 2", "쉬는 날에 적은 일"]);
+  expect(b.days["2026-12-23"].todos[1]).toEqual(todo("퇴근 뒤에 적은 일", false, { tags: ["과제"], carried: "2026-12-22" }));
+  expect([b.ids("2026-12-22"), b.ids("2026-12-28")]).toEqual([["끝"], ["앞날"]]);
+  expect(overdue(b.days, "2026-12-23").length).toBe(0);
+});
+it("자정을 넘겨 작업 중인 날은 퇴근할 때까지 둔다", () => {
+  const b = book({ "2026-12-22": [todo("a")] });
+  expect(overdue(b.days, "2026-12-23", "2026-12-22")).toEqual([]);
 });

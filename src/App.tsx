@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Analysis from "./Analysis";
 import Calendar from "./Calendar";
-import { arriving, leaving, moveTodos } from "./carry";
+import { arriving, leaving, moveTodos, overdue } from "./carry";
 import CalendarSync from "./CalendarSync";
 import DayPanel from "./DayPanel";
 import DueSoon from "./DueSoon";
@@ -22,6 +22,7 @@ import FriendsNow from "./FriendsNow";
 import { slotOf, useFriendships, usePublish, type Social } from "./social";
 import { ModeProvider, WORK, WORKOUT, type Mode } from "./mode";
 import type { OpenStore } from "./store";
+import { fillDays } from "./repeat";
 import { useRepeats } from "./useRepeats";
 import { useWorklog } from "./useWorklog";
 
@@ -147,6 +148,20 @@ export default function App({ openStore, account, social, calendars, loadVisits 
     return { text: moves.length ? `못 끝낸 할 일 ${moves.length}개는 ${moves[0].to === t ? "오늘" : "내일"}로 넘겼어요` : "", undo: moveTodos(moves, update) };
   };
 
+  // 날마다 한 번, 서버에서 받은 것이 확인되고 오늘의 반복까지 만들어진 뒤에 지난 할 일을 가져온다.
+  const swept = useRef("");
+  const { fresh, rules: workRules, days: workDays, update: updateWork } = books.work;
+  const canSweep = fresh && workRules.every((r) => r.made >= today);
+  useEffect(() => {
+    if (!canSweep || swept.current === today) return;
+    swept.current = today;
+    const running = findOpen(workDays);
+    const moves = overdue(workDays, today, running && !isStale(running.session, Date.now()) ? running.date : undefined);
+    if (!moves.length) return;
+    moveTodos(moves, updateWork);
+    notify(`지난 날에 못 끝낸 할 일 ${moves.length}개를 오늘로 가져왔어요`);
+  }, [canSweep, today, workDays, updateWork, notify]);
+
   const checkIn = () => {
     const t = Date.now();
     const date = ymd(t);
@@ -188,9 +203,13 @@ export default function App({ openStore, account, social, calendars, loadVisits 
   const plan = days[today]?.sessions.length ? "" : days[today]?.plan;
   const gap = ready ? gapDays(days, today, now) : 0;
   const todayTotal = dayTotal(days[today], now);
+  const [gridFrom, gridTo] = weekly ? [week, shiftDate(week, 6)] : [`${month}-01`, shiftDate(`${shiftMonth(month, 1)}-01`, -1)];
+  const visible = [selected];
+  for (let d = gridFrom; d <= gridTo; d = shiftDate(d, 1)) visible.push(d);
+  const filled = fillDays(days, books[mode.key].rules, visible, today);
   const panel = (
-    <DayPanel key={mode.key + selected} date={selected} days={days} now={now} disabled={!ready} save={save} synced={!!link?.on}
-      repeats={repeats[mode.key]} hidden={hidden} hideTag={hideTag} carry={carry} update={update} notify={notify} retry={retry} onClose={isWide ? undefined : close} />
+    <DayPanel key={mode.key + selected} date={selected} days={filled} now={now} disabled={!ready} save={save} synced={!!link?.on}
+      repeats={repeats[mode.key]} hidden={hidden} hideTag={hideTag} carry={carry} update={repeats[mode.key].update} notify={notify} retry={retry} onClose={isWide ? undefined : close} />
   );
 
   return (
@@ -250,8 +269,8 @@ export default function App({ openStore, account, social, calendars, loadVisits 
               if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.5) move(dx < 0 ? 1 : -1);
             }}>
             {weekly
-              ? <Week week={week} days={days} now={now} today={today} selected={isWide || sheet ? selected : null} onSelect={show} />
-              : <Calendar month={month} days={days} now={now} today={today} selected={isWide || sheet ? selected : null} onSelect={show} />}
+              ? <Week week={week} days={filled} now={now} today={today} selected={isWide || sheet ? selected : null} onSelect={show} />
+              : <Calendar month={month} days={filled} now={now} today={today} selected={isWide || sheet ? selected : null} onSelect={show} />}
           </div>}
           {view === "calendar" && ready && <DueSoon days={days} today={today} onSelect={show} />}
           <InstallApp />

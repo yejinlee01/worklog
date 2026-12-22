@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { dday, dueSoon } from "./due";
 import { parseLine } from "./line";
 import { emptyDay, type Day, type Days, type Todo } from "./model";
-import { addTodos, dropTodos, plant, ruleText, upcoming, type Rule } from "./repeat";
+import { addTodos, dropTodos, fill, fillDays, plant, ruleText, upcoming, type Rule } from "./repeat";
 
 const W = "2026-12-23"; // 수요일
 const p = (s: string, today = W) => parseLine(s, today);
@@ -56,4 +56,19 @@ it("반복은 일주일 치만 한 번씩 만들고, 지운 것은 되살리지 
   dropTodos(upcoming(days, "x", W), update);
   expect([days[W].todos.length, days["2026-12-28"].todos.length]).toEqual([1, 0]);
   expect([ruleText([1, 3]), ruleText([1]), ruleText([0, 1]), ruleText([0, 1, 2, 3, 4, 5, 6])]).toEqual(["매주 월·수", "매주 월요일", "매주 월·일", "매일"]);
+});
+it("몇 달 뒤에도 반복이 보이고, 고친 날만 저장되며, 지운 날에는 다시 생기지 않는다", () => {
+  const days: Days = {}, update = (date: string, fn: (d: Day) => Day) => { days[date] = fn(days[date] ?? emptyDay(date)); };
+  const rule: Rule = { id: "x", text: "포트폴리오 정리", tags: [], on: [1], made: "2026-12-29" };
+  const feb = Array.from({ length: 28 }, (_, i) => `2027-02-${String(i + 1).padStart(2, "0")}`);
+  const seen = () => Object.values(fillDays(days, [rule], feb, W)).filter((d) => d.todos.length).map((d) => d.date).sort();
+  expect(seen()).toEqual(["2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22"]);
+  expect(days).toEqual({});
+  const edit = (date: string, fn: (d: Day) => Day) => update(date, (d) => fn(fill(d, [rule])));
+  edit("2027-02-08", (d) => ({ ...d, todos: [] }));
+  edit("2027-02-15", (d) => ({ ...d, todos: d.todos.map((t) => ({ ...t, done: true })) }));
+  expect(seen()).toEqual(["2027-02-01", "2027-02-15", "2027-02-22"]);
+  addTodos(plant({ ...rule, made: "2027-02-07" }, "2027-02-08").add, update); // 그날이 와도 지운 것은 그대로
+  expect(days["2027-02-08"].todos).toEqual([]);
+  expect(fillDays(days, [rule], ["2026-12-21"], W)).toEqual(days); // 지난 날은 채우지 않는다
 });

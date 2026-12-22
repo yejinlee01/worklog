@@ -26,6 +26,8 @@ export type Day = {
   todos: Todo[];
   /** 출근 예정 시각 HH:MM. 없으면 빈 문자열 */
   plan: string;
+  /** 이날 것을 이미 만든 반복 규칙. 지운 뒤에 다시 생기지 않게 한다. */
+  planted?: string[];
   /** 예전에 하루 전체에 달던 태그. 새 태그는 할 일마다 붙는다. */
   tags: string[];
 };
