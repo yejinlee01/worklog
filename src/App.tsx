@@ -5,7 +5,7 @@ import { arriving, leaving, moveTodos, overdue } from "./carry";
 import CalendarSync from "./CalendarSync";
 import DayPanel from "./DayPanel";
 import DueSoon from "./DueSoon";
-import type { Calendars, Link } from "./gcal";
+import { entriesOf, keepToken, savedToken, sentMark, signature, type Calendars, type Link } from "./gcal";
 import { dayTotal, findOpen, fmtDur, hm, isStale, monthStats, parseDate, shiftMonth, ymd, type Session } from "./model";
 import { gapDays, lifetime, reachedDays, reachedHours, shiftDate, weekDates, weekOf } from "./habit";
 import Goal from "./Goal";
@@ -162,7 +162,19 @@ export default function App({ openStore, account, social, calendars, loadVisits 
     notify(`지난 날에 못 끝낸 할 일 ${moves.length}개를 오늘로 가져왔어요`);
   }, [canSweep, today, workDays, updateWork, notify]);
 
+  // 구글 허가는 한 시간이면 끝난다. 브라우저는 누른 순간에만 창을 열어 주므로 출근·퇴근 버튼을 누를 때 다시 받는다.
+  // 받고 나면 CalendarSync가 보낸다. 창을 닫거나 막혔으면 다음에 앱을 열 때까지 다시 묻지 않는다.
+  const refused = useRef(false);
+  const [, renewed] = useState(0);
+  const renewCalendar = (adding: boolean) => {
+    if (!calendars || !link?.on || refused.current || !navigator.onLine || savedToken(calendars.uid)) return;
+    const unsent = signature(entriesOf({ work: books.work.days, workout: books.workout.days }, today)) !== sentMark(calendars.uid, link.id);
+    if (!adding && !unsent) return;
+    calendars.authorize().then((token) => { keepToken(calendars.uid, token); renewed((n) => n + 1); }, () => { refused.current = true; });
+  };
+
   const checkIn = () => {
+    renewCalendar(false);
     const t = Date.now();
     const date = ymd(t);
     const session: Session = { id: crypto.randomUUID(), in: t, out: null, inManual: false, outManual: false, ...(mode.staleHours !== WORK.staleHours && { stale: mode.staleHours * 3600e3 }) };
@@ -185,6 +197,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
   const checkOut = () => {
     if (!open) return;
     const t = Date.now();
+    renewCalendar(t - open.session.in >= 60_000); // 1분이 안 되면 보낼 것이 없다
     const { date, session } = open;
     const setOut = (out: number | null) =>
       update(date, (d) => ({ ...d, sessions: d.sessions.map((s) => (s.id === session.id ? { ...s, out, outManual: false } : s)) }));

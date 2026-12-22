@@ -16,7 +16,7 @@ const reasonOf = (e: unknown) => {
   return "구글 캘린더에 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.";
 };
 
-/** 연결해 두면 기록이 바뀔 때 구글 캘린더로 보낸다. 구글이 허용하는 약 한 시간이 지나면 한 번 눌러야 한다. */
+/** 연결해 두면 기록이 바뀔 때 구글 캘린더로 보낸다. 구글 허가가 끝난 뒤에는 출근·퇴근 버튼을 누를 때(App) 다시 받는다. */
 export default function CalendarSync({ calendars, link, books, today, notify }: {
   calendars: Calendars; link: Link | null | undefined; books: Books; today: string; notify: Notify;
 }) {
