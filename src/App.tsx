@@ -7,6 +7,7 @@ import { gapDays, lifetime, reachedDays, reachedHours, shiftDate, weekDates, wee
 import InstallApp from "./Install";
 import ModeSwitch from "./ModeSwitch";
 import { Grain } from "./Pencil";
+import Sheet from "./Sheet";
 import TagView from "./TagView";
 import Week from "./Week";
 import type { Visit } from "./visits";
@@ -252,11 +253,7 @@ export default function App({ openStore, account, social, loadVisits }: {
         {isWide && <aside>{panel}</aside>}
       </div>
 
-      {sheetOpen && (
-        <div className="scrim" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-          <div className="sheet" role="dialog" aria-modal="true" aria-label="하루 기록">{panel}</div>
-        </div>
-      )}
+      {sheetOpen && <Sheet label="하루 기록" onClose={close}>{panel}</Sheet>}
 
       <div className="toast" role="status">
         {toast && (

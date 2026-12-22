@@ -134,6 +134,9 @@ header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-
 @keyframes rise { from { transform: translateY(40px); } }
 .day { padding: 0 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
 .dayhead { position: sticky; top: 0; z-index: 1; background: var(--bg); display: flex; align-items: center; justify-content: space-between; min-height: 60px; margin-right: -8px; }
+/* 아래로 밀 수 있음을 알리는 손잡이 */
+.sheet .dayhead { padding-top: 16px; }
+.sheet .dayhead::before { content: ""; position: absolute; top: 8px; left: calc(50% - 4px); width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line); }
 .day section { margin-top: 32px; }
 .day fieldset > section:first-child { margin-top: 8px; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; margin-right: -8px; }
