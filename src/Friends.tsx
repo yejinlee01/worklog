@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Notify } from "./App";
-import { monthsNeeded, parseCode, sums, type Friendship, type Minutes, type Profile, type Social } from "./social";
-import { fmtDur, ymd } from "./model";
+import { monthsNeeded, parseCode, runningSince, startedToday, sums, useLive, type Friendship, type Live, type Profile, type Shared, type Social } from "./social";
+import { WORK, WORKOUT } from "./mode";
+import { fmtDur, hm, ymd } from "./model";
 
-type Person = { name: string; min?: Minutes; cheers?: { sent: string; got: string } };
+type Person = { name: string; min?: Shared; cheers?: { sent: string; got: string } };
 
 export default function Friends({ social, friends, now, notify }: {
   social: Social; friends: { list: Friendship[] | null; failed: boolean }; now: number; notify: Notify;
@@ -36,6 +37,19 @@ export default function Friends({ social, friends, now, notify }: {
     } catch { setFailed(true); }
   }, [social, list, today]);
   useEffect(() => { if (list) void load(); }, [load, list]);
+
+  const live = useLive(social, [social.uid, ...(list ?? []).filter((f) => f.status === "accepted").map((f) => f.other).sort()]);
+  // 누가 시작하거나 끝내면 그 사람의 합계만 다시 받는다. 처음 받은 상태는 load가 이미 합계를 읽는다.
+  const seen = useRef<Record<string, string>>({});
+  useEffect(() => {
+    for (const [id, value] of Object.entries(live)) {
+      const next = JSON.stringify(value), prev = seen.current[id];
+      seen.current[id] = next;
+      if (prev === undefined || prev === next) continue;
+      social.minutes(id, monthsNeeded(Date.now()))
+        .then((min) => setPeople((p) => (p[id] ? { ...p, [id]: { ...p[id], min } } : p))).catch(() => {});
+    }
+  }, [social, live]);
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -83,7 +97,7 @@ export default function Friends({ social, friends, now, notify }: {
   return (
     <div className="friends">
       <h2>친구</h2>
-      <p className="hint">친구에게는 날짜별 작업 시간만 보여요. 작업 내용, 할 일, 출퇴근 시각, 운동 기록은 보이지 않아요.</p>
+      <p className="hint">친구에게는 날짜별 작업·운동 시간, 오늘 시작한 시각, 지금 작업 중이거나 운동 중인지가 보여요. 작업 내용, 할 일, 운동 내용은 보이지 않아요.</p>
 
       {incoming.length > 0 && (
         <section>
@@ -101,13 +115,12 @@ export default function Friends({ social, friends, now, notify }: {
       )}
 
       <section>
-        <h3>작업 시간 <button className="text" onClick={() => void load()}>새로고침</button></h3>
+        <h3>지금 <button className="text" onClick={() => void load()}>새로고침</button></h3>
         {[social.uid, ...accepted.map((f) => f.other)].map((id) => {
-          const s = sums(people[id]?.min ?? {}, now);
           return (
             <article key={id} className="friend">
               <div className="who">
-                {id === social.uid ? "나" : name(id)}
+                <span>{id === social.uid ? "나" : name(id)}</span>
                 {id !== social.uid && (leaving === id
                   ? <span>
                       <button className="text" onClick={() => setLeaving(null)}>취소</button>
@@ -115,11 +128,16 @@ export default function Friends({ social, friends, now, notify }: {
                     </span>
                   : <button className="text" onClick={() => setLeaving(id)}>친구 끊기</button>)}
               </div>
-              <dl>
-                <div><dt>오늘</dt><dd>{fmtDur(s.today)}</dd></div>
-                <div><dt>이번 주</dt><dd>{fmtDur(s.week)}</dd></div>
-                <div><dt>이번 달</dt><dd>{fmtDur(s.month)}</dd></div>
-              </dl>
+              <Now live={live[id]} now={now} />
+              <table>
+                <thead><tr><td /><th scope="col">오늘</th><th scope="col">이번 주</th><th scope="col">이번 달</th></tr></thead>
+                <tbody>
+                  {[WORK, WORKOUT].map((m) => {
+                    const s = sums(people[id]?.min?.[m.key] ?? {}, now);
+                    return <tr key={m.key}><th scope="row">{m.tab}</th><td>{fmtDur(s.today)}</td><td>{fmtDur(s.week)}</td><td>{fmtDur(s.month)}</td></tr>;
+                  })}
+                </tbody>
+              </table>
               {id !== social.uid && (
                 <div className="cheer">
                   <span>{people[id]?.cheers?.got === today && "오늘 나를 응원했어요"}</span>
@@ -133,7 +151,7 @@ export default function Friends({ social, friends, now, notify }: {
             </article>
           );
         })}
-        <p className="hint">{accepted.length ? "퇴근을 누른 시간까지 더해져요." : "아직 친구가 없어요. 아래 초대 링크를 보내 보세요."}</p>
+        <p className="hint">{accepted.length ? "표에는 퇴근이나 운동 끝내기를 누른 시간까지 더해져요." : "아직 친구가 없어요. 아래 초대 링크를 보내 보세요."}</p>
       </section>
 
       <section>
@@ -166,11 +184,31 @@ export default function Friends({ social, friends, now, notify }: {
   );
 }
 
+/** 지금 작업 중, 운동 중인지와 오늘 시작한 시각 */
+function Now({ live, now }: { live?: Live; now: number }) {
+  if (!live) return <p className="now">확인하는 중이에요</p>;
+  const running = [WORK, WORKOUT].flatMap((m) => {
+    const since = runningSince(live[m.key], m, now);
+    return since === null ? [] : [{ m, since }];
+  });
+  const started = [WORK, WORKOUT].flatMap((m) => {
+    const t = startedToday(live[m.key], now);
+    return t === null ? [] : [m === WORK ? `${hm(t)} 출근` : `${hm(t)} 운동 시작`];
+  });
+  return (
+    <p className="now">
+      {running.map(({ m, since }) => <b key={m.key} data-for={m.key}>{m.doing} · {fmtDur(Math.max(0, now - since))}째</b>)}
+      {!running.length && <span>쉬는 중</span>}
+      {started.length > 0 && <span>오늘 {started.join(", ")}</span>}
+    </p>
+  );
+}
+
 function Start({ onSave, busy }: { onSave: (name: string) => void; busy: boolean }) {
   return (
     <div className="friends">
       <h2>친구와 작업 시간을 나눠 보세요</h2>
-      <p className="hint">서로 수락한 친구끼리 날짜별 작업 시간만 볼 수 있어요. 작업 내용, 할 일, 출퇴근 시각, 운동 기록은 보이지 않아요.</p>
+      <p className="hint">서로 수락한 친구에게는 날짜별 작업·운동 시간, 오늘 시작한 시각, 지금 작업 중이거나 운동 중인지가 보여요. 작업 내용, 할 일, 운동 내용은 보이지 않아요.</p>
       <NameForm name="" busy={busy} onSave={onSave} />
     </div>
   );

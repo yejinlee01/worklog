@@ -212,8 +212,14 @@ th { color: var(--soft); font-size: 14px; }
 .friend { padding: 16px 0; border-bottom: 1px solid var(--line); }
 .friend .who { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-weight: 600; margin-right: -8px; }
 .friend .who .text { font-weight: 400; }
-.friend dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.friend dt { font-size: 14px; color: var(--soft); }
+.now { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--soft); margin-bottom: 8px; }
+.now b { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 600; }
+.now b::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--red-pencil); }
+.now b[data-for="workout"]::before { background: var(--blue-pencil); }
+.friend table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.friend th { font-size: 14px; font-weight: 400; color: var(--soft); text-align: left; }
+.friend :is(thead, tbody) :is(td, th) { text-align: left; padding: 4px 8px 4px 0; vertical-align: baseline; }
+.friend :is(thead td, tbody th) { width: 48px; }
 .cheer { display: flex; align-items: center; justify-content: space-between; color: var(--soft); margin-right: -8px; }
 .invite { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .invite code { font: inherit; font-size: 20px; font-weight: 600; margin-right: auto; user-select: all; }

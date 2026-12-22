@@ -11,7 +11,7 @@ import Week from "./Week";
 import type { Visit } from "./visits";
 import Visitors from "./Visitors";
 import Friends from "./Friends";
-import { useFriendships, type Social } from "./social";
+import { slotOf, useFriendships, usePublish, type Social } from "./social";
 import { ModeProvider, WORK, WORKOUT, type Mode } from "./mode";
 import type { OpenStore } from "./store";
 import { useWorklog } from "./useWorklog";
@@ -54,6 +54,8 @@ export default function App({ openStore, account, social, loadVisits }: {
   const [now, setNow] = useNow();
   const isWide = useWide();
   const friends = useFriendships(social);
+  usePublish(social, "work", books.work.status === "ready" ? slotOf(books.work.days) : null);
+  usePublish(social, "workout", books.workout.status === "ready" ? slotOf(books.workout.days) : null);
   const requests = friends.list?.filter((f) => f.status === "pending" && !f.mine).length ?? 0;
   const today = ymd(now);
   // 보고 있는 날짜 하나로 주간과 월간을 함께 정한다

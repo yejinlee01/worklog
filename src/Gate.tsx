@@ -53,7 +53,7 @@ export default function Gate() {
       {inApp && <p>이 앱 안에서는 구글 로그인이 막혀 있어요. 크롬이나 사파리에서 열어 주세요.</p>}
       {!inApp && <InstallApp />}
       {error && <p role="alert">{error}</p>}
-      <small>기록은 로그인한 본인만 볼 수 있어요. 방문자 수를 세기 위해 브라우저에 임의의 번호를 저장해요.</small>
+      <small>작업과 운동 내용은 본인만 볼 수 있어요. 수락한 친구에게는 시간과 진행 상태만 보여요. 방문자 수를 세기 위해 브라우저에 임의의 번호를 저장해요.</small>
     </main>
   );
 }

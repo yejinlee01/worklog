@@ -15,7 +15,7 @@ service cloud.firestore {
         && request.resource.data.date == date;
     }
 
-    // 운동 기록도 본인만 본다. 친구에게는 시간도 공개하지 않는다.
+    // 운동 기록도 본인만 본다. 친구에게는 아래 shares와 live의 시간만 공개한다.
     match /users/{uid}/workouts/{date} {
       allow read, delete: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid
@@ -26,12 +26,25 @@ service cloud.firestore {
     function pair(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
     function friendship(other) { return /databases/$(db)/documents/friendships/$(pair(me(), other)); }
 
-    // 친구에게 보이는 것은 날짜별 작업 시간(분)뿐이다. 할 일, 작업 내용, 출퇴근 시각은 여기에 없다.
+    // 친구에게 보이는 날짜별 작업·운동 시간(분). 할 일, 작업 내용, 운동 내용은 여기에 없다.
     match /shares/{uid}/months/{month} {
       allow read: if request.auth != null
         && (me() == uid || get(friendship(uid)).data.status == 'accepted');
       allow create, update: if request.auth != null && me() == uid
-        && request.resource.data.keys().hasOnly(['days']) && request.resource.data.days is map;
+        && request.resource.data.keys().hasOnly(['days', 'workouts'])
+        && request.resource.data.get('days', {}) is map && request.resource.data.get('workouts', {}) is map;
+      allow delete: if request.auth != null && me() == uid;
+    }
+
+    // 지금 작업 중, 운동 중인지와 시작 시각. 본인과 수락한 친구만 읽는다.
+    function time(t) { return t == null || t is int; }
+    function slot(s) { return s is map && s.keys().hasOnly(['open', 'first']) && time(s.get('open', null)) && time(s.get('first', null)); }
+    match /live/{uid} {
+      allow get: if request.auth != null
+        && (me() == uid || get(friendship(uid)).data.status == 'accepted');
+      allow create, update: if request.auth != null && me() == uid
+        && request.resource.data.keys().hasOnly(['work', 'workout'])
+        && slot(request.resource.data.get('work', {})) && slot(request.resource.data.get('workout', {}));
       allow delete: if request.auth != null && me() == uid;
     }
 

@@ -6,7 +6,7 @@ import {
 } from "firebase/firestore";
 import type { Mode } from "./mode";
 import { ymd, type Day, type Days } from "./model";
-import { sharedMinutes, type Friendship, type Profile, type Social } from "./social";
+import { sharedMinutes, type Friendship, type Live, type Profile, type Social } from "./social";
 import { clean, type Store } from "./store";
 import type { Visit } from "./visits";
 
@@ -32,7 +32,7 @@ export const login = async () => {
 /** 새로고침까지 해서 이전 계정의 기록이 화면에 남지 않게 한다. */
 export const logout = async () => { await signOut(auth); location.hash = ""; location.reload(); };
 
-/** 작업은 days, 운동은 workouts에 따로 둔다. 친구에게 보이는 shares에는 작업 시간만 쓴다. */
+/** 작업은 days, 운동은 workouts에 따로 둔다. 친구에게 보이는 shares에는 날짜별 시간(분)만 쓴다. */
 export const userStore = (uid: string, mode: Mode["key"]): Store => {
   const path = mode === "work" ? "days" : "workouts";
   return {
@@ -56,10 +56,10 @@ export const userStore = (uid: string, mode: Mode["key"]): Store => {
   },
   async save(day) {
     // 오프라인에서도 기기에 바로 저장되고, 연결되면 Firestore가 알아서 올린다.
-    // 친구에게 보일 작업 시간(분)은 따로 저장해서 작업 내용과 섞이지 않게 한다.
+    // 친구에게 보일 시간(분)은 따로 저장해서 작업 내용과 섞이지 않게 한다.
     const batch = writeBatch(db);
     batch.set(doc(db, "users", uid, path, day.date), day);
-    if (mode === "work") batch.set(doc(db, "shares", uid, "months", day.date.slice(0, 7)), { days: { [day.date]: sharedMinutes(day) } }, { merge: true });
+    batch.set(doc(db, "shares", uid, "months", day.date.slice(0, 7)), { [path]: { [day.date]: sharedMinutes(day) } }, { merge: true });
     const sent = batch.commit();
     sent.catch(() => {});
     if (navigator.onLine) await Promise.race([sent, new Promise((r) => setTimeout(r, 5000))]);
@@ -113,8 +113,11 @@ export const socialFor = (uid: string): Social => {
     },
     async minutes(id, months) {
       const docs = await Promise.all(months.map((m) => getDocFromServer(doc(db, "shares", id, "months", m))));
-      return Object.assign({}, ...docs.map((d) => d.data()?.days ?? {}));
+      const all = (path: "days" | "workouts") => Object.assign({}, ...docs.map((d) => d.data()?.[path] ?? {}));
+      return { work: all("days"), workout: all("workouts") };
     },
+    publish: (mode, slot) => setDoc(doc(db, "live", uid), { [mode]: slot }, { merge: true }),
+    watchLive: (id, cb, onError) => onSnapshot(doc(db, "live", id), (d) => cb((d.data() ?? {}) as Live), onError),
   };
 };
 
