@@ -1,7 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signInWithPopup, signOut, type User } from "firebase/auth";
 import {
-  collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocFromServer, getDocsFromServer, initializeFirestore, onSnapshot,
+  arrayRemove, arrayUnion, collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocFromServer, getDocsFromServer, initializeFirestore, onSnapshot,
   persistentLocalCache, persistentMultipleTabManager, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from "firebase/firestore";
 import type { Mode } from "./mode";
@@ -35,7 +35,10 @@ export const logout = async () => { await signOut(auth); location.hash = ""; loc
 /** 작업은 days, 운동은 workouts에 따로 둔다. 친구에게 보이는 shares에는 날짜별 시간(분)만 쓴다. */
 export const userStore = (uid: string, mode: Mode["key"]): Store => {
   const path = mode === "work" ? "days" : "workouts";
+  const settings = doc(db, "users", uid, "settings", "tags");
   return {
+  watchHidden: (cb) => onSnapshot(settings, (d) => cb((d.data()?.[mode] as string[] | undefined) ?? []), () => cb([])),
+  setHidden: (tag, hidden) => setDoc(settings, { [mode]: hidden ? arrayUnion(tag) : arrayRemove(tag) }, { merge: true }),
   kind: "cloud",
   subscribe(onDays, onError) {
     let server = false;

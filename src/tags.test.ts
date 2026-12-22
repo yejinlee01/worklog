@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { analyze } from "./analyze";
-import { WORK } from "./mode";
+import { WORK, WORKOUT } from "./mode";
 import { at, emptyDay, type Days, type Todo } from "./model";
 import { clean } from "./store";
 import { allTags, cleanTag, collect, usedTags } from "./tags";
@@ -25,8 +25,15 @@ it("예전에 하루 전체에 단 태그도 잃지 않는다", () => {
   expect(clean(days["2026-11-20"])).toEqual(days["2026-11-20"]);
 });
 it("고를 태그는 기본 태그 뒤에 만든 태그가 겹치지 않게 온다", () => {
-  expect(allTags(days, WORK)).toEqual([...WORK.tags, "졸업"]);
+  expect(WORK.tags).toEqual(["포트폴리오", "자소서", "과제", "개인"]);
+  expect(WORKOUT.tags).toEqual(["근력", "유산소"]);
+  expect(allTags(days, WORK)).toEqual([...WORK.tags, "공부", "졸업"]);
   expect(cleanTag("  #졸업 ")).toBe("졸업");
+});
+it("기본 태그든 만든 태그든 지우면 목록에서 빠지고, 붙인 기록은 남는다", () => {
+  expect(allTags(days, WORK, ["자소서", "포트폴리오", "졸업"])).toEqual(["과제", "개인", "공부"]);
+  expect(usedTags(days)).toContain("포트폴리오");
+  expect(allTags({}, WORKOUT, WORKOUT.tags)).toEqual([]);
 });
 it("태그별 작업한 날은 끝낸 일의 태그로 센다", () => {
   const a = analyze({ ...days, ...day("2026-12-07", [todo("제출", false, ["졸업"])]) }, "2026-12", at("2026-12-10", "12:00"));

@@ -4,9 +4,9 @@ import type { Day, Days, Todo } from "./model";
 /** 태그는 할 일마다 붙는다. day.tags는 하루 전체에 태그를 달던 예전 기록이라 읽기만 한다. */
 export const tagsOf = (t: Todo) => t.tags ?? [];
 
-/** 고를 수 있는 태그: 기본 태그 뒤에 직접 만든 태그가 만든 차례대로 온다. */
-export const allTags = (days: Days, mode: Mode) =>
-  [...new Set([...mode.tags, ...sorted(days).flatMap((d) => [...d.tags, ...d.todos.flatMap(tagsOf)])])];
+/** 고를 수 있는 태그: 기본 태그 뒤에 직접 만든 태그가 만든 차례대로 온다. 지운 태그(hidden)는 이미 붙인 기록에만 남는다. */
+export const allTags = (days: Days, mode: Mode, hidden: string[] = []) =>
+  [...new Set([...mode.tags, ...sorted(days).flatMap((d) => [...d.tags, ...d.todos.flatMap(tagsOf)])])].filter((t) => !hidden.includes(t));
 
 export const cleanTag = (text: string) => text.trim().replace(/^#+\s*/, "");
 

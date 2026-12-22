@@ -51,7 +51,7 @@ export default function App({ openStore, account, social, loadVisits }: {
   const [mode, setMode] = useState<Mode>(() => {
     try { return localStorage.getItem("worklog.mode") === "workout" ? WORKOUT : WORK; } catch { return WORK; }
   });
-  const { days, status, save, kind, update, retry } = books[mode.key];
+  const { days, status, save, kind, update, retry, hidden, hideTag } = books[mode.key];
   const [now, setNow] = useNow();
   const isWide = useWide();
   const friends = useFriendships(social);
@@ -167,7 +167,7 @@ export default function App({ openStore, account, social, loadVisits }: {
   const todayTotal = dayTotal(days[today], now);
   const panel = (
     <DayPanel key={mode.key + selected} date={selected} days={days} now={now} disabled={!ready} save={save}
-      update={update} notify={notify} retry={retry} onClose={isWide ? undefined : close} />
+      hidden={hidden} hideTag={hideTag} update={update} notify={notify} retry={retry} onClose={isWide ? undefined : close} />
   );
 
   return (

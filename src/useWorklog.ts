@@ -10,6 +10,7 @@ export function useWorklog(openStore: OpenStore, mode: Mode["key"]) {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [save, setSave] = useState<SaveState>("idle");
   const [kind, setKind] = useState<Store["kind"]>("cloud");
+  const [hidden, setHidden] = useState<string[]>([]);
   const [attempt, setAttempt] = useState(0);
   const latest = useRef<Days>({});
   const store = useRef<Store | null>(null);
@@ -17,7 +18,7 @@ export function useWorklog(openStore: OpenStore, mode: Mode["key"]) {
   const busy = useRef(new Set<string>());
 
   useEffect(() => {
-    let off = () => {};
+    let off = () => {}, offHidden = () => {};
     let dead = false;
     let loaded = false;
     setStatus("loading");
@@ -27,6 +28,7 @@ export function useWorklog(openStore: OpenStore, mode: Mode["key"]) {
       if (dead) return;
       store.current = s;
       setKind(s.kind);
+      offHidden = s.watchHidden((t) => { if (!dead) setHidden(t); });
       off = s.subscribe((remote) => {
         if (dead) return;
         clearTimeout(timer);
@@ -40,7 +42,7 @@ export function useWorklog(openStore: OpenStore, mode: Mode["key"]) {
         setStatus("ready");
       }, fail);
     }).catch(fail);
-    return () => { dead = true; clearTimeout(timer); off(); };
+    return () => { dead = true; clearTimeout(timer); off(); offHidden(); };
   }, [attempt, openStore, mode]);
 
   /** 날짜마다 한 번에 하나씩만 저장하고, 저장 중에 바뀌면 끝난 뒤 최신본을 다시 저장한다. */
@@ -73,5 +75,8 @@ export function useWorklog(openStore: OpenStore, mode: Mode["key"]) {
     else dirty.current.forEach((d) => void flush(d));
   }, [status, flush]);
 
-  return { days, status, save, kind, update, retry };
+  /** 태그를 고르는 목록에서 지우거나 되살린다. */
+  const hideTag = useCallback((tag: string, hide: boolean) => store.current?.setHidden(tag, hide) ?? Promise.reject(new Error("closed")), []);
+
+  return { days, status, save, kind, update, retry, hidden, hideTag };
 }

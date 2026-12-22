@@ -11,8 +11,9 @@ const title = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", 
 
 type Update = (date: string, fn: (d: Day) => Day) => void;
 
-export default function DayPanel({ date, days, now, disabled, save, update, notify, retry, onClose }: {
+export default function DayPanel({ date, days, now, disabled, save, hidden, hideTag, update, notify, retry, onClose }: {
   date: string; days: Days; now: number; disabled: boolean; save: SaveState;
+  hidden: string[]; hideTag: (tag: string, hide: boolean) => Promise<void>;
   update: Update; notify: Notify; retry: () => void; onClose?: () => void;
 }) {
   const day = days[date] ?? emptyDay(date);
@@ -28,7 +29,7 @@ export default function DayPanel({ date, days, now, disabled, save, update, noti
       </div>
       <fieldset disabled={disabled}>
         <Times {...{ date, day, days, now, total, update, notify }} />
-        <Todos {...{ date, day, days, update, notify }} />
+        <Todos {...{ date, day, days, hidden, hideTag, update, notify }} />
         {date > ymd(now) && <Plan key="day" fixed={date} {...{ days, update, notify }} today={ymd(now)} />}
         {date === ymd(now) && day.sessions.length > 0 && day.sessions.every((s) => s.out !== null) &&
           <Plan key="next" {...{ days, update, notify }} today={date} />}
@@ -135,12 +136,24 @@ function TimeForm({ date, days, now, prev, onSave, onCancel, onRemove }: {
 }
 
 /** 할 일과 작업 내용은 같은 목록이다. 체크하면 작업 내용으로 넘어가고, 풀면 할 일로 돌아온다. */
-function Todos({ date, day, days, update, notify }: { date: string; day: Day; days: Days; update: Update; notify: Notify }) {
+function Todos({ date, day, days, hidden, hideTag, update, notify }: {
+  date: string; day: Day; days: Days; hidden: string[]; hideTag: (tag: string, hide: boolean) => Promise<void>; update: Update; notify: Notify;
+}) {
   const mode = useMode();
   const [text, setText] = useState("");
   const [tags, setTags] = useState<string[]>([]); // 지금 적는 할 일에 붙일 태그
   const [tagging, setTagging] = useState<string | null>(null); // 태그를 고치는 할 일
-  const all = allTags(days, mode);
+  const all = allTags(days, mode, hidden);
+  const hide = (tag: string, on: boolean) => hideTag(tag, on).catch(() => notify("바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요"));
+  const picker = {
+    all,
+    onRemove: (tag: string) => {
+      void hide(tag, true);
+      setTags((list) => list.filter((x) => x !== tag));
+      notify(`‘${tag}’ 지웠어요. 붙인 기록은 남아요`, () => void hide(tag, false));
+    },
+    onCreate: (tag: string) => { if (hidden.includes(tag)) void hide(tag, false); }, // 지운 이름으로 다시 만들면 되살린다
+  };
   const set = (fn: (t: Todo[]) => Todo[]) => update(date, (d) => ({ ...d, todos: fn(d.todos) }));
   const remove = (t: Todo) => {
     const i = day.todos.indexOf(t);
@@ -164,7 +177,7 @@ function Todos({ date, day, days, update, notify }: { date: string; day: Day; da
             <button className="text" aria-expanded={tagging === t.id} aria-label={`${t.text} ${mode.tagTab}`} onClick={() => setTagging(tagging === t.id ? null : t.id)}>{tagging === t.id ? "닫기" : mode.tagTab}</button>
             <button className="text" aria-label={`${t.text} 삭제`} onClick={() => remove(t)}>삭제</button>
           </div>
-          {tagging === t.id && <TagPicker id="tag-edit" label={`${t.text} ${mode.tagTab}`} all={all} value={tagsOf(t)}
+          {tagging === t.id && <TagPicker id="tag-edit" label={`${t.text} ${mode.tagTab}`} {...picker} value={tagsOf(t)}
             onChange={(next) => set((list) => list.map((x) => (x.id === t.id ? { ...x, tags: next } : x)))} />}
         </li>
       ))}
@@ -185,7 +198,7 @@ function Todos({ date, day, days, update, notify }: { date: string; day: Day; da
           <input id="todo-new" aria-label={`새 ${mode.todo}`} placeholder={mode.todoPlaceholder} maxLength={200} enterKeyHint="done" value={text} onChange={(e) => setText(e.target.value)} />
           <button className="text">추가</button>
         </form>
-        {text.trim() && <TagPicker id="tag-new" label={`새 ${mode.todo} ${mode.tagTab}`} all={all} value={tags} onChange={setTags} />}
+        {text.trim() && <TagPicker id="tag-new" label={`새 ${mode.todo} ${mode.tagTab}`} {...picker} value={tags} onChange={setTags} />}
       </section>
       <section className="work">
         <h3>{mode.note}</h3>

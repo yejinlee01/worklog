@@ -152,6 +152,8 @@ header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-
 .calendarlink { display: flex; align-items: center; min-height: 44px; color: var(--ink); text-underline-offset: 4px; }
 .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .tags button { padding: 0 16px; border-radius: 22px; background: var(--field); }
+.tags svg { margin: 0 -4px 0 6px; vertical-align: -2px; }
+.tags .text { padding: 0 8px; background: none; }
 .tags [aria-pressed="true"] { background: var(--ink); color: var(--bg); font-weight: 600; }
 .picker { padding: 4px 0 16px; }
 .inline + .picker { padding-top: 12px; }
@@ -183,7 +185,7 @@ summary::after { content: ""; width: 8px; height: 8px; border: solid var(--soft)
 .install { margin-top: 24px; }
 .toast { position: fixed; inset: calc(12px + env(safe-area-inset-top, 0px)) 16px auto; display: flex; justify-content: center; pointer-events: none; z-index: 5; }
 .toast div { pointer-events: auto; display: flex; align-items: center; gap: 8px; background: var(--ink); color: var(--bg); border-radius: 12px; padding: 4px 8px 4px 16px; min-height: 52px; }
-.toast button { font-weight: 600; padding: 0 8px; white-space: nowrap; text-decoration: underline; text-underline-offset: 4px; }
+.toast button { flex: none; font-weight: 600; padding: 0 8px; white-space: nowrap; text-decoration: underline; text-underline-offset: 4px; }
 
 /* 분석, 방문자 */
 .empty { padding: 48px 0; }

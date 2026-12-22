@@ -6,7 +6,25 @@ export interface Store {
   kind: "local" | "cloud";
   subscribe(onDays: (d: Days) => void, onError: () => void): () => void;
   save(day: Day): Promise<void>;
+  /** 고르는 목록에서 지운 태그. 기본 태그도 지울 수 있다. */
+  watchHidden(cb: (tags: string[]) => void): () => void;
+  setHidden(tag: string, hidden: boolean): Promise<void>;
 }
+
+/** 지운 태그를 이 기기에 저장한다. */
+const localHidden = (mode: Mode["key"]): Pick<Store, "watchHidden" | "setHidden"> => {
+  const key = `worklog.hidden-tags.${mode}`;
+  const read = (): string[] => { try { return JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { return []; } };
+  let tell = (_: string[]) => {};
+  return {
+    watchHidden(cb) { tell = cb; cb(read()); return () => { tell = () => {}; }; },
+    async setHidden(tag, hidden) {
+      const next = [...read().filter((t) => t !== tag), ...(hidden ? [tag] : [])];
+      localStorage.setItem(key, JSON.stringify(next));
+      tell(next);
+    },
+  };
+};
 
 export type OpenStore = (mode: Mode["key"]) => Promise<Store>;
 
@@ -22,7 +40,8 @@ const readLocal = (KEY: string): Days => {
   return Object.fromEntries(Object.values(raw).map((d) => [d.date, clean(d)]));
 };
 
-const localStore = (KEY: string): Store => ({
+const localStore = (KEY: string, mode: Mode["key"]): Store => ({
+  ...localHidden(mode),
   kind: "local",
   subscribe(onDays, onError) {
     const read = () => {
@@ -46,7 +65,8 @@ type ClaudeDb = {
 };
 type ClaudeHost = { use(name: string): Promise<unknown> };
 
-const claudeStore = (db: ClaudeDb, path: string): Store => ({
+const claudeStore = (db: ClaudeDb, path: string, mode: Mode["key"]): Store => ({
+  ...localHidden(mode),
   kind: "cloud",
   subscribe(onDays, onError) {
     return db.collection(path).onSnapshot((snap) => {
@@ -64,10 +84,10 @@ const claudeStore = (db: ClaudeDb, path: string): Store => ({
 });
 
 export const openStore: OpenStore = async (mode) => {
-  const local = () => mode === "work" ? localStore("worklog.days.v1") : localStore("worklog.workouts.v1");
+  const local = () => mode === "work" ? localStore("worklog.days.v1", mode) : localStore("worklog.workouts.v1", mode);
   const host = (window as unknown as { claude?: ClaudeHost }).claude;
   if (!host?.use) return local();
   const db = (await host.use("db")) as ClaudeDb | null;
   if (!db) return local();
-  return claudeStore(db, mode === "work" ? "days" : "workouts");
+  return claudeStore(db, mode === "work" ? "days" : "workouts", mode);
 };
