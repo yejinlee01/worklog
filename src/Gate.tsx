@@ -4,7 +4,7 @@ import App from "./App";
 import InstallApp from "./Install";
 import { Grain, Ring } from "./Pencil";
 import type { OpenStore } from "./store";
-import { checkAdmin, countVisit, loadVisits, login, logout, socialFor, userStore, watchUser } from "./firebase";
+import { calendarsFor, checkAdmin, countVisit, loadVisits, login, logout, socialFor, userStore, watchUser } from "./firebase";
 
 /** 구글 로그인을 해야 앱이 열린다. */
 export default function Gate() {
@@ -23,6 +23,7 @@ export default function Gate() {
   const uid = user?.uid;
   const openStore = useMemo((): OpenStore => async (mode) => userStore(uid!, mode), [uid]);
 
+  const calendars = useMemo(() => (user ? calendarsFor(user) : undefined), [user]);
   const social = useMemo(() => (uid ? socialFor(uid) : undefined), [uid]);
 
   // 앱 안에서 열린 브라우저는 구글이 로그인을 막는다
@@ -31,7 +32,7 @@ export default function Gate() {
 
   if (user === undefined) return <p className="gate" role="status">불러오는 중이에요</p>;
   if (user)
-    return <App key={user.uid} openStore={openStore} account={{ email: user.email ?? "", logout }} social={social} loadVisits={admin ? loadVisits : undefined} />;
+    return <App key={user.uid} openStore={openStore} account={{ email: user.email ?? "", logout }} social={social} calendars={calendars} loadVisits={admin ? loadVisits : undefined} />;
 
   const start = async () => {
     setBusy(true);

@@ -28,3 +28,9 @@
 - `cheers`: 친구에게 보낸 응원 날짜. 보낸 사람과 받은 사람만 읽는다.
 - `friendships`, `profiles`, `codes`: 친구 관계, 별명, 초대 코드
 - `visits`: 방문 집계. 관리자만 읽는다.
+
+## 구글 캘린더
+
+- Firebase와 같은 Google Cloud 프로젝트에서 Google Calendar API를 켠다.
+- 권한은 `calendar.app.created` 하나만 쓴다. 이 앱이 만든 ‘작업일지’ 캘린더만 다루고, 원래 있던 일정은 읽지 못한다.
+- 서버가 없어서 토큰은 약 한 시간만 쓸 수 있다. 그동안은 저절로 보내고, 지나면 ‘보내기’를 한 번 눌러야 한다.

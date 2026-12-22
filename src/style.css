@@ -187,6 +187,9 @@ summary::-webkit-details-marker { display: none; }
 summary::after { content: ""; width: 8px; height: 8px; border: solid var(--soft); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
 [open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .saved, .account { margin-top: 24px; font-size: 14px; color: var(--soft); }
+.gcal { gap: 0 16px; }
+.gcal > span:first-child { flex: 1 1 200px; }
+.gcal + .account { margin-top: 0; }
 .account { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 44px; }
 
 .install { margin-top: 24px; }

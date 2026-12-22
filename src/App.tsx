@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import Analysis from "./Analysis";
 import Calendar from "./Calendar";
 import { arriving, leaving, moveTodos } from "./carry";
+import CalendarSync from "./CalendarSync";
 import DayPanel from "./DayPanel";
+import type { Calendars, Link } from "./gcal";
 import { dayTotal, findOpen, fmtDur, hm, isStale, monthStats, parseDate, shiftMonth, ymd, type Session } from "./model";
 import { gapDays, lifetime, reachedDays, reachedHours, shiftDate, weekDates, weekOf } from "./habit";
 import InstallApp from "./Install";
@@ -42,10 +44,11 @@ const useView = () =>
 
 export type Notify = (text: string, undo?: () => void) => void;
 
-export default function App({ openStore, account, social, loadVisits }: {
+export default function App({ openStore, account, social, calendars, loadVisits }: {
   openStore: OpenStore;
   account?: { email: string; logout: () => void };
   social?: Social;
+  calendars?: Calendars;
   /** 관리자에게만 전달된다. 서버 규칙도 관리자 외의 읽기를 막는다. */
   loadVisits?: (since: string) => Promise<Visit[]>;
 }) {
@@ -60,6 +63,8 @@ export default function App({ openStore, account, social, loadVisits }: {
   const friends = useFriendships(social);
   usePublish(social, "work", books.work.status === "ready" ? slotOf(books.work.days) : null);
   usePublish(social, "workout", books.workout.status === "ready" ? slotOf(books.workout.days) : null);
+  const [link, setLink] = useState<Link | null | undefined>(undefined);
+  useEffect(() => calendars?.watchLink(setLink), [calendars]);
   const requests = friends.list?.filter((f) => f.status === "pending" && !f.mine).length ?? 0;
   const today = ymd(now);
   // 보고 있는 날짜 하나로 주간과 월간을 함께 정한다
@@ -179,7 +184,7 @@ export default function App({ openStore, account, social, loadVisits }: {
   const gap = ready ? gapDays(days, today, now) : 0;
   const todayTotal = dayTotal(days[today], now);
   const panel = (
-    <DayPanel key={mode.key + selected} date={selected} days={days} now={now} disabled={!ready} save={save}
+    <DayPanel key={mode.key + selected} date={selected} days={days} now={now} disabled={!ready} save={save} synced={!!link?.on}
       hidden={hidden} hideTag={hideTag} carry={carry} update={update} notify={notify} retry={retry} onClose={isWide ? undefined : close} />
   );
 
@@ -244,6 +249,8 @@ export default function App({ openStore, account, social, loadVisits }: {
           </div>}
           <InstallApp />
           {ready && kind === "local" && <p className="account">지금은 이 기기에만 저장돼요.</p>}
+          {calendars && books.work.status === "ready" && books.workout.status === "ready" &&
+            <CalendarSync calendars={calendars} link={link} books={{ work: books.work.days, workout: books.workout.days }} today={today} notify={notify} />}
           {account && <p className="account">{account.email}<button className="text" onClick={account.logout}>로그아웃</button></p>}
         </main>
 

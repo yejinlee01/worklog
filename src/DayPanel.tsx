@@ -13,10 +13,11 @@ type Update = (date: string, fn: (d: Day) => Day) => void;
 /** 못 끝낸 할 일을 다음날로 넘기고, 알릴 말과 되돌리기를 돌려준다. */
 type Carry = (date: string) => { text: string; undo: () => void };
 
-export default function DayPanel({ date, days, now, disabled, save, hidden, hideTag, carry, update, notify, retry, onClose }: {
+export default function DayPanel({ date, days, now, disabled, save, synced, hidden, hideTag, carry, update, notify, retry, onClose }: {
   date: string; days: Days; now: number; disabled: boolean; save: SaveState;
   hidden: string[]; hideTag: (tag: string, hide: boolean) => Promise<void>;
-  carry: Carry; update: Update; notify: Notify; retry: () => void; onClose?: () => void;
+  /** 구글 캘린더에 연결돼 있으면 예정이 저절로 들어간다 */
+  synced: boolean; carry: Carry; update: Update; notify: Notify; retry: () => void; onClose?: () => void;
 }) {
   const day = days[date] ?? emptyDay(date);
   const total = dayTotal(day, now);
@@ -32,7 +33,7 @@ export default function DayPanel({ date, days, now, disabled, save, hidden, hide
       <fieldset disabled={disabled}>
         <Times {...{ date, day, days, now, total, carry, update, notify }} />
         <Todos {...{ date, day, days, hidden, hideTag, update, notify }} />
-        {date > ymd(now) && <Plan {...{ date, days, update, notify }} />}
+        {date > ymd(now) && <Plan {...{ date, days, synced, update, notify }} />}
         <OldTags {...{ date, day, update }} />
       </fieldset>
       <p className="saved" role="status">

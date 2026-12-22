@@ -1,9 +1,10 @@
 import { initializeApp } from "firebase/app";
-import { connectAuthEmulator, getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signInWithPopup, signOut, type User } from "firebase/auth";
+import { connectAuthEmulator, getAuth, GoogleAuthProvider, onAuthStateChanged, reauthenticateWithPopup, signInWithCredential, signInWithPopup, signOut, type User } from "firebase/auth";
 import {
   arrayRemove, arrayUnion, collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocFromServer, getDocsFromServer, initializeFirestore, onSnapshot,
   persistentLocalCache, persistentMultipleTabManager, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from "firebase/firestore";
+import { forgetToken, SCOPE, type Calendars, type Link } from "./gcal";
 import type { Mode } from "./mode";
 import { ymd, type Day, type Days } from "./model";
 import { sharedMinutes, type Friendship, type Live, type Profile, type Social } from "./social";
@@ -30,7 +31,7 @@ export const login = async () => {
   } else await signInWithPopup(auth, new GoogleAuthProvider());
 };
 /** 새로고침까지 해서 이전 계정의 기록이 화면에 남지 않게 한다. */
-export const logout = async () => { await signOut(auth); location.hash = ""; location.reload(); };
+export const logout = async () => { forgetToken(); await signOut(auth); location.hash = ""; location.reload(); };
 
 /** 작업은 days, 운동은 workouts에 따로 둔다. 친구에게 보이는 shares에는 날짜별 시간(분)만 쓴다. */
 export const userStore = (uid: string, mode: Mode["key"]): Store => {
@@ -67,6 +68,24 @@ export const userStore = (uid: string, mode: Mode["key"]): Store => {
     sent.catch(() => {});
     if (navigator.onLine) await Promise.race([sent, new Promise((r) => setTimeout(r, 5000))]);
   },
+  };
+};
+
+/** 캘린더 권한은 로그인할 때가 아니라 연결을 누를 때만 묻는다. 연결 정보는 본인만 읽는 settings/tags에 함께 둔다. */
+export const calendarsFor = (user: User): Calendars => {
+  const settings = doc(db, "users", user.uid, "settings", "tags");
+  return {
+    uid: user.uid,
+    async authorize() {
+      const provider = new GoogleAuthProvider();
+      provider.addScope(SCOPE);
+      if (user.email) provider.setCustomParameters({ login_hint: user.email });
+      const token = GoogleAuthProvider.credentialFromResult(await reauthenticateWithPopup(user, provider))?.accessToken;
+      if (!token) throw new Error("no token");
+      return token;
+    },
+    watchLink: (cb) => onSnapshot(settings, (d) => cb((d.data()?.calendar as Link | undefined) ?? null), () => {}),
+    setLink: (link) => setDoc(settings, { calendar: link }, { merge: true }),
   };
 };
 
