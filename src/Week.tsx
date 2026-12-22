@@ -1,3 +1,4 @@
+import { dday } from "./due";
 import { weekDates } from "./habit";
 import { useMode } from "./mode";
 import { dayTotal, fmtDur, parseDate, type Days } from "./model";
@@ -30,7 +31,7 @@ export default function Week({ week, days, now, today, selected, onSelect }: {
               </span>
               <span className="did" id={`w-${date}`}>
                 {done.map((t) => <span key={t.id}>{t.text}</span>)}
-                {left.map((t) => <span key={t.id} className="left">{t.text}</span>)}
+                {left.map((t) => <span key={t.id} className="left">{t.text}{t.due && ` · ${dday(t.due, today)}`}</span>)}
               </span>
               <span className="hrs">{came ? fmtDur(dayTotal(day, now)) : planned ? `${day!.plan} 예정` : ""}</span>
             </button>

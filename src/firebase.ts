@@ -1,14 +1,15 @@
 import { initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth, GoogleAuthProvider, onAuthStateChanged, reauthenticateWithPopup, signInWithCredential, signInWithPopup, signOut, type User } from "firebase/auth";
 import {
-  arrayRemove, arrayUnion, collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocFromServer, getDocsFromServer, initializeFirestore, onSnapshot,
+  arrayRemove, arrayUnion, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocFromServer, getDocsFromServer, initializeFirestore, onSnapshot,
   persistentLocalCache, persistentMultipleTabManager, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from "firebase/firestore";
 import { forgetToken, SCOPE, type Calendars, type Link } from "./gcal";
 import type { Mode } from "./mode";
 import { ymd, type Day, type Days } from "./model";
 import { sharedMinutes, type Friendship, type Live, type Profile, type Social } from "./social";
-import { clean, type Store } from "./store";
+import type { Rule } from "./repeat";
+import { clean, noSettings, type Store } from "./store";
 import type { Visit } from "./visits";
 
 const app = initializeApp(JSON.parse(import.meta.env.VITE_FIREBASE_CONFIG));
@@ -38,7 +39,13 @@ export const userStore = (uid: string, mode: Mode["key"]): Store => {
   const path = mode === "work" ? "days" : "workouts";
   const settings = doc(db, "users", uid, "settings", "tags");
   return {
-  watchHidden: (cb) => onSnapshot(settings, (d) => cb((d.data()?.[mode] as string[] | undefined) ?? []), () => cb([])),
+  // 이 문서의 규칙은 본인만 읽고 쓰게 되어 있다. 지운 태그 말고 목표, 반복, 캘린더 연결도 함께 둔다.
+  watchSettings: (cb) => onSnapshot(settings, { includeMetadataChanges: true }, (d) => {
+    const v = d.data();
+    cb({ hidden: v?.[mode] ?? [], goal: v?.goals?.[mode] ?? 0, rules: Object.values((v?.rules?.[mode] ?? {}) as Record<string, Rule>), fresh: !d.metadata.fromCache });
+  }, () => cb(noSettings)),
+  setGoal: (hours) => setDoc(settings, { goals: { [mode]: hours } }, { merge: true }),
+  setRule: (id, rule) => setDoc(settings, { rules: { [mode]: { [id]: rule ?? deleteField() } } }, { merge: true }),
   setHidden: (tag, hidden) => setDoc(settings, { [mode]: hidden ? arrayUnion(tag) : arrayRemove(tag) }, { merge: true }),
   kind: "cloud",
   subscribe(onDays, onError) {
@@ -48,7 +55,7 @@ export const userStore = (uid: string, mode: Mode["key"]): Store => {
       const emit = () => {
         const days: Days = {};
         snap.forEach((d) => { days[d.id] = clean(d.data() as Day); });
-        onDays(days);
+        onDays(days, server);
       };
       clearTimeout(timer);
       if (!snap.metadata.fromCache) server = true;

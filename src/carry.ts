@@ -3,11 +3,14 @@ import type { Day, Days, Todo } from "./model";
 
 export type Move = { from: string; to: string; before: Todo; after: Todo };
 
+/** 매일 반복하는 일처럼 그날 것이 이미 있으면 겹치지 않게 옮기지 않는다. */
+const twin = (d: Day | undefined, t: Todo) => !!t.rule && !!d?.todos.some((x) => x.rule === t.rule);
+
 /** 퇴근할 때 못 끝낸 할 일은 다음날로 간다. 늦게 퇴근을 적어 다음날이 이미 지났으면 오늘로 간다. */
 export const leaving = (days: Days, date: string, today: string): Move[] => {
   const next = shiftDate(date, 1), to = next > today ? next : today;
   if (to === date) return [];
-  return (days[date]?.todos ?? []).filter((t) => !t.done).map((t) => ({ from: date, to, before: t, after: { ...t, carried: date } }));
+  return (days[date]?.todos ?? []).filter((t) => !t.done && !twin(days[to], t)).map((t) => ({ from: date, to, before: t, after: { ...t, carried: date } }));
 };
 
 /**
@@ -16,7 +19,7 @@ export const leaving = (days: Days, date: string, today: string): Move[] => {
  */
 export const arriving = (days: Days, date: string): Move[] =>
   Object.values(days).sort((a, b) => a.date.localeCompare(b.date)).flatMap((d) => d.todos.flatMap((t): Move[] => {
-    if (t.done || !t.carried || d.date === date) return [];
+    if (t.done || !t.carried || d.date === date || twin(days[date], t)) return [];
     if (d.date > date && t.carried !== date) return [];
     const { carried, ...plain } = t;
     return [{ from: d.date, to: date, before: t, after: carried === date ? plain : t }];

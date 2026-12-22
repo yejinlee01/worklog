@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { emptyDay, type Day, type Days } from "./model";
 import type { Mode } from "./mode";
-import type { OpenStore, Store } from "./store";
+import type { Rule } from "./repeat";
+import { noSettings, type OpenStore, type Store } from "./store";
 
 export type SaveState = "idle" | "saving" | "error";
+export type Worklog = ReturnType<typeof useWorklog>;
 
 export function useWorklog(openStore: OpenStore, mode: Mode["key"]) {
   const [days, setDays] = useState<Days>({});
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [save, setSave] = useState<SaveState>("idle");
   const [kind, setKind] = useState<Store["kind"]>("cloud");
-  const [hidden, setHidden] = useState<string[]>([]);
+  const [settings, setSettings] = useState(noSettings);
+  const [server, setServer] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const latest = useRef<Days>({});
   const store = useRef<Store | null>(null);
@@ -18,7 +21,7 @@ export function useWorklog(openStore: OpenStore, mode: Mode["key"]) {
   const busy = useRef(new Set<string>());
 
   useEffect(() => {
-    let off = () => {}, offHidden = () => {};
+    let off = () => {}, offSettings = () => {};
     let dead = false;
     let loaded = false;
     setStatus("loading");
@@ -28,8 +31,8 @@ export function useWorklog(openStore: OpenStore, mode: Mode["key"]) {
       if (dead) return;
       store.current = s;
       setKind(s.kind);
-      offHidden = s.watchHidden((t) => { if (!dead) setHidden(t); });
-      off = s.subscribe((remote) => {
+      offSettings = s.watchSettings((v) => { if (!dead) setSettings((old) => (JSON.stringify(old) === JSON.stringify(v) ? old : v)); });
+      off = s.subscribe((remote, fresh) => {
         if (dead) return;
         clearTimeout(timer);
         loaded = true;
@@ -39,10 +42,11 @@ export function useWorklog(openStore: OpenStore, mode: Mode["key"]) {
           if (latest.current[d]) merged[d] = latest.current[d];
         latest.current = merged;
         setDays(merged);
+        setServer(fresh);
         setStatus("ready");
       }, fail);
     }).catch(fail);
-    return () => { dead = true; clearTimeout(timer); off(); offHidden(); };
+    return () => { dead = true; clearTimeout(timer); off(); offSettings(); };
   }, [attempt, openStore, mode]);
 
   /** 날짜마다 한 번에 하나씩만 저장하고, 저장 중에 바뀌면 끝난 뒤 최신본을 다시 저장한다. */
@@ -78,5 +82,10 @@ export function useWorklog(openStore: OpenStore, mode: Mode["key"]) {
   /** 태그를 고르는 목록에서 지우거나 되살린다. */
   const hideTag = useCallback((tag: string, hide: boolean) => store.current?.setHidden(tag, hide) ?? Promise.reject(new Error("closed")), []);
 
-  return { days, status, save, kind, update, retry, hidden, hideTag };
+  const [settingsFailed, setSettingsFailed] = useState(0);
+  const saveGoal = useCallback((hours: number) => { store.current?.setGoal(hours).catch(() => setSettingsFailed((n) => n + 1)); }, []);
+  const saveRule = useCallback((id: string, rule: Rule | null) => { store.current?.setRule(id, rule).catch(() => setSettingsFailed((n) => n + 1)); }, []);
+
+  return { days, status, save, kind, update, retry, hideTag, saveGoal, saveRule, settingsFailed,
+    hidden: settings.hidden, goal: settings.goal, rules: settings.rules, fresh: settings.fresh && server && status === "ready" };
 }

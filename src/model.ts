@@ -15,6 +15,10 @@ export type Todo = {
   id: string; text: string; done: boolean; tags?: string[];
   /** 못 끝내고 넘어온 일이면 넘어오기 전 날짜 */
   carried?: string;
+  /** 마감 날짜 YYYY-MM-DD. 할 날짜(적힌 날)와 따로 둔다. */
+  due?: string;
+  /** 반복 규칙이 만든 것이면 그 규칙의 id */
+  rule?: string;
 };
 export type Day = {
   date: string; // 출근한 날짜, YYYY-MM-DD (현지 시간)

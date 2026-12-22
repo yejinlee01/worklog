@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Notify } from "./App";
+import { dday } from "./due";
 import { useMode } from "./mode";
 import { parseDate, toggleTodo, type Day, type Days, type Todo } from "./model";
 import { collect, usedTags } from "./tags";
@@ -40,7 +41,7 @@ export default function TagView({ days, today, save, onSelect, update, notify, r
           {d.todos.map((t) => (
             <label key={t.id}>
               <input id={`tagged-${t.id}`} type="checkbox" checked={t.done} onChange={() => toggle(d.date, t)} />
-              <span>{t.text}</span>
+              <span>{t.text}{t.due && !t.done && <small>마감 {dday(t.due, today)}</small>}</span>
             </label>
           ))}
           {d.whole && !d.todos.length && <p className="hint">하루 전체에 붙인 {mode.tagTab}</p>}

@@ -4,9 +4,11 @@ import Calendar from "./Calendar";
 import { arriving, leaving, moveTodos } from "./carry";
 import CalendarSync from "./CalendarSync";
 import DayPanel from "./DayPanel";
+import DueSoon from "./DueSoon";
 import type { Calendars, Link } from "./gcal";
 import { dayTotal, findOpen, fmtDur, hm, isStale, monthStats, parseDate, shiftMonth, ymd, type Session } from "./model";
 import { gapDays, lifetime, reachedDays, reachedHours, shiftDate, weekDates, weekOf } from "./habit";
+import Goal from "./Goal";
 import InstallApp from "./Install";
 import ModeSwitch from "./ModeSwitch";
 import { Grain } from "./Pencil";
@@ -20,6 +22,7 @@ import FriendsNow from "./FriendsNow";
 import { slotOf, useFriendships, usePublish, type Social } from "./social";
 import { ModeProvider, WORK, WORKOUT, type Mode } from "./mode";
 import type { OpenStore } from "./store";
+import { useRepeats } from "./useRepeats";
 import { useWorklog } from "./useWorklog";
 
 const wide = matchMedia("(min-width: 960px)");
@@ -57,7 +60,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
   const [mode, setMode] = useState<Mode>(() => {
     try { return localStorage.getItem("worklog.mode") === "workout" ? WORKOUT : WORK; } catch { return WORK; }
   });
-  const { days, status, save, kind, update, retry, hidden, hideTag } = books[mode.key];
+  const { days, status, save, kind, update, retry, hidden, hideTag, goal, saveGoal, settingsFailed } = books[mode.key];
   const [now, setNow] = useNow();
   const isWide = useWide();
   const friends = useFriendships(social);
@@ -67,6 +70,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
   useEffect(() => calendars?.watchLink(setLink), [calendars]);
   const requests = friends.list?.filter((f) => f.status === "pending" && !f.mine).length ?? 0;
   const today = ymd(now);
+  const repeats = { work: useRepeats(books.work, today), workout: useRepeats(books.workout, today) };
   // 보고 있는 날짜 하나로 주간과 월간을 함께 정한다
   const [shown, setShown] = useState(today);
   const [span, setSpan] = useState<"week" | "month">(() => {
@@ -93,6 +97,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
   const opener = useRef<HTMLElement | null>(null);
 
   const notify = useCallback<Notify>((text, undo) => setToast({ id: Date.now(), text, undo }), []);
+  useEffect(() => { if (settingsFailed) notify("설정을 저장하지 못했어요. 인터넷 연결을 확인해 주세요."); }, [settingsFailed, notify]);
   useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => setToast(null), 7000);
@@ -185,7 +190,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
   const todayTotal = dayTotal(days[today], now);
   const panel = (
     <DayPanel key={mode.key + selected} date={selected} days={days} now={now} disabled={!ready} save={save} synced={!!link?.on}
-      hidden={hidden} hideTag={hideTag} carry={carry} update={update} notify={notify} retry={retry} onClose={isWide ? undefined : close} />
+      repeats={repeats[mode.key]} hidden={hidden} hideTag={hideTag} carry={carry} update={update} notify={notify} retry={retry} onClose={isWide ? undefined : close} />
   );
 
   return (
@@ -233,6 +238,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
               <button aria-pressed={weekly} onClick={() => changeSpan("week")}>주간</button>
               <button aria-pressed={!weekly} onClick={() => changeSpan("month")}>월간</button>
             </div></div>}
+          {view === "calendar" && ready && <Goal key={mode.key} days={days} now={now} today={today} goal={goal} onSave={saveGoal} />}
           </div>}
 
           {view === "visitors" ? <Visitors now={now} load={loadVisits!} /> : view === "friends" ? <Friends social={social!} friends={friends} now={now} notify={notify} /> : view === "tags" ? ready && <TagView key={mode.key} days={days} today={today} save={save} onSelect={show} update={update} notify={notify} retry={retry} /> : view === "analysis" ? ready && <Analysis key={mode.key + month} month={month} days={days} now={now} /> : <div className="span-view"
@@ -247,6 +253,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
               ? <Week week={week} days={days} now={now} today={today} selected={isWide || sheet ? selected : null} onSelect={show} />
               : <Calendar month={month} days={days} now={now} today={today} selected={isWide || sheet ? selected : null} onSelect={show} />}
           </div>}
+          {view === "calendar" && ready && <DueSoon days={days} today={today} onSelect={show} />}
           <InstallApp />
           {ready && kind === "local" && <p className="account">지금은 이 기기에만 저장돼요.</p>}
           {calendars && books.work.status === "ready" && books.workout.status === "ready" &&

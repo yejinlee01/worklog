@@ -39,3 +39,7 @@ it("같은 날 다시 출근하면 내일로 넘긴 일을 도로 가져온다",
   expect(b.days["2026-12-22"].todos).toEqual([todo("a")]);
   expect(b.ids("2026-12-23")).toEqual(["b"]);
 });
+it("매일 반복하는 일은 다음날 것이 이미 있으면 넘기지 않는다", () => {
+  const b = book({ "2026-12-22": [todo("a", false, { rule: "x" }), todo("b", false, { rule: "y" })], "2026-12-23": [todo("c", false, { rule: "x" })] });
+  expect(leaving(b.days, "2026-12-22", "2026-12-22").map((m) => m.before.id)).toEqual(["b"]);
+});

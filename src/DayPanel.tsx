@@ -1,20 +1,26 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Notify } from "./App";
+import { dday } from "./due";
+import { parseLine } from "./line";
 import { buildSession, dayTotal, emptyDay, fmtDur, hm, isStale, parseDate, toggleTodo, ymd, type Day, type Days, type Session, type Todo } from "./model";
 import { useMode } from "./mode";
 import Plan from "./Plan";
+import { ruleText } from "./repeat";
 import TagPicker from "./TagPicker";
+import TodoOptions from "./TodoOptions";
 import { allTags, tagsOf } from "./tags";
+import type { Repeats } from "./useRepeats";
 import type { SaveState } from "./useWorklog";
 
+const short = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "short" });
 const title = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "long" });
 
 type Update = (date: string, fn: (d: Day) => Day) => void;
 /** 못 끝낸 할 일을 다음날로 넘기고, 알릴 말과 되돌리기를 돌려준다. */
 type Carry = (date: string) => { text: string; undo: () => void };
 
-export default function DayPanel({ date, days, now, disabled, save, synced, hidden, hideTag, carry, update, notify, retry, onClose }: {
-  date: string; days: Days; now: number; disabled: boolean; save: SaveState;
+export default function DayPanel({ date, days, now, disabled, save, synced, repeats, hidden, hideTag, carry, update, notify, retry, onClose }: {
+  date: string; days: Days; now: number; disabled: boolean; save: SaveState; repeats: Repeats;
   hidden: string[]; hideTag: (tag: string, hide: boolean) => Promise<void>;
   /** 구글 캘린더에 연결돼 있으면 예정이 저절로 들어간다 */
   synced: boolean; carry: Carry; update: Update; notify: Notify; retry: () => void; onClose?: () => void;
@@ -32,7 +38,7 @@ export default function DayPanel({ date, days, now, disabled, save, synced, hidd
       </div>
       <fieldset disabled={disabled}>
         <Times {...{ date, day, days, now, total, carry, update, notify }} />
-        <Todos {...{ date, day, days, hidden, hideTag, update, notify }} />
+        <Todos {...{ date, day, days, today: ymd(now), repeats, hidden, hideTag, update, notify }} />
         {date > ymd(now) && <Plan {...{ date, days, synced, update, notify }} />}
         <OldTags {...{ date, day, update }} />
       </fieldset>
@@ -142,13 +148,15 @@ function TimeForm({ date, days, now, prev, onSave, onCancel, onRemove }: {
 }
 
 /** 할 일과 작업 내용은 같은 목록이다. 체크하면 작업 내용으로 넘어가고, 풀면 할 일로 돌아온다. */
-function Todos({ date, day, days, hidden, hideTag, update, notify }: {
-  date: string; day: Day; days: Days; hidden: string[]; hideTag: (tag: string, hide: boolean) => Promise<void>; update: Update; notify: Notify;
+function Todos({ date, day, days, today, repeats, hidden, hideTag, update, notify }: {
+  date: string; day: Day; days: Days; today: string; repeats: Repeats; hidden: string[]; hideTag: (tag: string, hide: boolean) => Promise<void>; update: Update; notify: Notify;
 }) {
   const mode = useMode();
   const [text, setText] = useState("");
   const [tags, setTags] = useState<string[]>([]); // 지금 적는 할 일에 붙일 태그
-  const [tagging, setTagging] = useState<string | null>(null); // 태그를 고치는 할 일
+  const [tagging, setTagging] = useState<string | null>(null); // 마감, 반복, 태그를 고치는 할 일
+  const [literal, setLiteral] = useState(false); // 날짜나 태그로 읽지 않고 적은 그대로 둔다
+  const line = parseLine(text, today), read = !!(line.date || line.due || line.on || line.tags.length);
   const all = allTags(days, mode, hidden);
   const hide = (tag: string, on: boolean) => hideTag(tag, on).catch(() => notify("바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요"));
   const picker = {
@@ -164,14 +172,33 @@ function Todos({ date, day, days, hidden, hideTag, update, notify }: {
   const remove = (t: Todo) => {
     const i = day.todos.indexOf(t);
     set((list) => list.filter((x) => x.id !== t.id));
-    notify(`‘${t.text}’ 지웠어요`, () => set((list) => [...list.slice(0, i), t, ...list.slice(i)]));
+    notify(`‘${t.text}’ ${repeats.ruleOf(t) ? "이번 것만 " : ""}지웠어요`, () => set((list) => [...list.slice(0, i), t, ...list.slice(i)]));
   };
   const toggle = (t: Todo) => {
     update(date, (d) => toggleTodo(d, t.id));
     requestAnimationFrame(() => document.getElementById(`todo-${t.id}`)?.focus({ preventScroll: true }));
   };
+  const add = () => {
+    const v = literal ? { text: text.trim(), tags: [] } : line;
+    if (!v.text) return;
+    const all = [...new Set([...tags, ...v.tags])], to = v.date ?? date;
+    v.tags.forEach(picker.onCreate);
+    if (v.on) {
+      const { first, undo } = repeats.create(v.text, all, v.on);
+      notify(`${ruleText(v.on)} 적을게요. 처음은 ${first === today ? "오늘" : short.format(parseDate(first))}이에요`, undo);
+    } else {
+      const todo: Todo = { id: crypto.randomUUID(), text: v.text, done: false, ...(all.length > 0 && { tags: all }), ...(v.due && { due: v.due }) };
+      update(to, (d) => ({ ...d, todos: [...d.todos, todo] }));
+      if (to !== date) notify(`${short.format(parseDate(to))}에 적었어요`, () => update(to, (d) => ({ ...d, todos: d.todos.filter((x) => x.id !== todo.id) })));
+    }
+    setText("");
+    setTags([]);
+    setLiteral(false);
+  };
   const note = (t: Todo) => [
+    !t.done && t.due && `마감 ${dday(t.due, today)}`,
     tagsOf(t).join(", "),
+    !t.done && repeats.ruleOf(t) && ruleText(repeats.ruleOf(t)!.on),
     !t.done && t.carried && `${Number(t.carried.slice(5, 7))}월 ${Number(t.carried.slice(8))}일에서 넘어왔어요`,
   ].filter(Boolean).join(" · ");
   const list = (done: boolean) => (
@@ -183,11 +210,18 @@ function Todos({ date, day, days, hidden, hideTag, update, notify }: {
               <input id={`todo-${t.id}`} type="checkbox" checked={t.done} onChange={() => toggle(t)} />
               <span>{t.text}{note(t) && <small>{note(t)}</small>}</span>
             </label>
-            <button className="text" aria-expanded={tagging === t.id} aria-label={`${t.text} ${mode.tagTab}`} onClick={() => setTagging(tagging === t.id ? null : t.id)}>{tagging === t.id ? "닫기" : mode.tagTab}</button>
+            <button className="text" aria-expanded={tagging === t.id} aria-label={`${t.text} 설정`} onClick={() => setTagging(tagging === t.id ? null : t.id)}>{tagging === t.id ? "닫기" : "설정"}</button>
             <button className="text" aria-label={`${t.text} 삭제`} onClick={() => remove(t)}>삭제</button>
           </div>
+          {tagging === t.id && <TodoOptions todo={t} rule={repeats.ruleOf(t)} today={today}
+            onDue={(due) => set((list) => list.map((x) => { if (x.id !== t.id) return x; const { due: _, ...rest } = x; return due ? { ...rest, due } : rest; }))}
+            onRepeat={(on) => { const undo = repeats.change(date, t, on, tagsOf(t)); if (!on.length) notify("반복을 그만뒀어요. 앞으로 적어 둔 것도 지웠어요", undo); }} />}
           {tagging === t.id && <TagPicker id="tag-edit" label={`${t.text} ${mode.tagTab}`} {...picker} value={tagsOf(t)}
-            onChange={(next) => set((list) => list.map((x) => (x.id === t.id ? { ...x, tags: next } : x)))} />}
+            onChange={(next) => {
+              set((list) => list.map((x) => (x.id === t.id ? { ...x, tags: next } : x)));
+              const rule = repeats.ruleOf(t);
+              if (rule) repeats.change(date, t, rule.on, next);
+            }} />}
         </li>
       ))}
     </ul>
@@ -197,16 +231,19 @@ function Todos({ date, day, days, hidden, hideTag, update, notify }: {
       <section>
         <h3>{mode.todo}</h3>
         {list(false)}
-        <form className="inline" onSubmit={(e) => {
-          e.preventDefault();
-          const v = text.trim();
-          if (v) set((l) => [...l, { id: crypto.randomUUID(), text: v, done: false, ...(tags.length > 0 && { tags }) }]);
-          setText("");
-          setTags([]);
-        }}>
+        <form className="inline" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <input id="todo-new" aria-label={`새 ${mode.todo}`} placeholder={mode.todoPlaceholder} maxLength={200} enterKeyHint="done" value={text} onChange={(e) => setText(e.target.value)} />
           <button className="text">추가</button>
         </form>
+        {read && (
+          <p className="reading" role="status">
+            <span>{literal ? "적은 그대로 넣어요" : [
+              line.on && `${ruleText(line.on)} 반복`, line.date && `${short.format(parseDate(line.date))}에 적기`,
+              line.due && `마감 ${short.format(parseDate(line.due))} ${dday(line.due, today)}`, ...line.tags.map((t) => `#${t}`),
+            ].filter(Boolean).join(" · ")}</span>
+            <button type="button" className="text" onClick={() => setLiteral(!literal)}>{literal ? "날짜로 읽기" : "그대로 넣기"}</button>
+          </p>
+        )}
         {text.trim() && <TagPicker id="tag-new" label={`새 ${mode.todo} ${mode.tagTab}`} {...picker} value={tags} onChange={setTags} />}
       </section>
       <section className="work">

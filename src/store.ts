@@ -1,28 +1,44 @@
 import type { Mode } from "./mode";
 import { emptyDay, type Day, type Days } from "./model";
+import type { Rule } from "./repeat";
+
+export type Settings = {
+  /** 고르는 목록에서 지운 태그. 기본 태그도 지울 수 있다. */
+  hidden: string[];
+  /** 주간 목표 시간. 없으면 0 */
+  goal: number;
+  rules: Rule[];
+  /** 서버에서 확인한 내용인지. 기기에 남은 예전 내용이면 false */
+  fresh: boolean;
+};
+export const noSettings: Settings = { hidden: [], goal: 0, rules: [], fresh: false };
 
 /** 저장소 교체 지점. 정식 버전은 firebase.ts의 userStore를 쓴다. */
 export interface Store {
   kind: "local" | "cloud";
-  subscribe(onDays: (d: Days) => void, onError: () => void): () => void;
+  subscribe(onDays: (d: Days, fresh: boolean) => void, onError: () => void): () => void;
   save(day: Day): Promise<void>;
-  /** 고르는 목록에서 지운 태그. 기본 태그도 지울 수 있다. */
-  watchHidden(cb: (tags: string[]) => void): () => void;
+  watchSettings(cb: (s: Settings) => void): () => void;
   setHidden(tag: string, hidden: boolean): Promise<void>;
+  setGoal(hours: number): Promise<void>;
+  setRule(id: string, rule: Rule | null): Promise<void>;
 }
 
-/** 지운 태그를 이 기기에 저장한다. */
-const localHidden = (mode: Mode["key"]): Pick<Store, "watchHidden" | "setHidden"> => {
-  const key = `worklog.hidden-tags.${mode}`;
-  const read = (): string[] => { try { return JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { return []; } };
-  let tell = (_: string[]) => {};
+/** 태그, 목표, 반복 설정을 이 기기에 저장한다. */
+const localSettings = (mode: Mode["key"]): Pick<Store, "watchSettings" | "setHidden" | "setGoal" | "setRule"> => {
+  const key = `worklog.settings.${mode}`;
+  const read = (): Settings => { try { return { ...noSettings, ...JSON.parse(localStorage.getItem(key) ?? "{}"), fresh: true }; } catch { return { ...noSettings, fresh: true }; } };
+  let tell = (_: Settings) => {};
+  const change = async (fn: (s: Settings) => Partial<Settings>) => {
+    const old = read(), next = { ...old, ...fn(old) };
+    localStorage.setItem(key, JSON.stringify(next));
+    tell(next);
+  };
   return {
-    watchHidden(cb) { tell = cb; cb(read()); return () => { tell = () => {}; }; },
-    async setHidden(tag, hidden) {
-      const next = [...read().filter((t) => t !== tag), ...(hidden ? [tag] : [])];
-      localStorage.setItem(key, JSON.stringify(next));
-      tell(next);
-    },
+    watchSettings(cb) { tell = cb; cb(read()); return () => { tell = () => {}; }; },
+    setHidden: (tag, on) => change((s) => ({ hidden: [...s.hidden.filter((t) => t !== tag), ...(on ? [tag] : [])] })),
+    setGoal: (goal) => change(() => ({ goal })),
+    setRule: (id, rule) => change((s) => ({ rules: [...s.rules.filter((r) => r.id !== id), ...(rule ? [rule] : [])] })),
   };
 };
 
@@ -41,11 +57,11 @@ const readLocal = (KEY: string): Days => {
 };
 
 const localStore = (KEY: string, mode: Mode["key"]): Store => ({
-  ...localHidden(mode),
+  ...localSettings(mode),
   kind: "local",
   subscribe(onDays, onError) {
     const read = () => {
-      try { onDays(readLocal(KEY)); } catch { onError(); }
+      try { onDays(readLocal(KEY), true); } catch { onError(); }
     };
     const onStorage = (e: StorageEvent) => { if (e.key === KEY) read(); };
     read();
@@ -66,7 +82,7 @@ type ClaudeDb = {
 type ClaudeHost = { use(name: string): Promise<unknown> };
 
 const claudeStore = (db: ClaudeDb, path: string, mode: Mode["key"]): Store => ({
-  ...localHidden(mode),
+  ...localSettings(mode),
   kind: "cloud",
   subscribe(onDays, onError) {
     return db.collection(path).onSnapshot((snap) => {
@@ -77,7 +93,7 @@ const claudeStore = (db: ClaudeDb, path: string, mode: Mode["key"]): Store => ({
         const d = clean(structuredClone(doc.data()) as Day);
         if (d.date) days[d.date] = d;
       }
-      onDays(days);
+      onDays(days, true);
     }, onError);
   },
   async save(day) { await db.doc(`${path}/${day.date}`).set(structuredClone(day)); },
