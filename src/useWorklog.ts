@@ -82,10 +82,12 @@ export function useWorklog(openStore: OpenStore, mode: Mode["key"]) {
   /** 태그를 고르는 목록에서 지우거나 되살린다. */
   const hideTag = useCallback((tag: string, hide: boolean) => store.current?.setHidden(tag, hide) ?? Promise.reject(new Error("closed")), []);
 
+  const orderTags = useCallback((tags: string[]) => store.current?.setOrder(tags) ?? Promise.reject(new Error("closed")), []);
+
   const [settingsFailed, setSettingsFailed] = useState(0);
   const saveGoal = useCallback((hours: number) => { store.current?.setGoal(hours).catch(() => setSettingsFailed((n) => n + 1)); }, []);
   const saveRule = useCallback((id: string, rule: Rule | null) => { store.current?.setRule(id, rule).catch(() => setSettingsFailed((n) => n + 1)); }, []);
 
-  return { days, status, save, kind, update, retry, hideTag, saveGoal, saveRule, settingsFailed,
-    hidden: settings.hidden, goal: settings.goal, rules: settings.rules, fresh: settings.fresh && server && status === "ready" };
+  return { days, status, save, kind, update, retry, hideTag, orderTags, saveGoal, saveRule, settingsFailed,
+    hidden: settings.hidden, order: settings.order, goal: settings.goal, rules: settings.rules, fresh: settings.fresh && server && status === "ready" };
 }

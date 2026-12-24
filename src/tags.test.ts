@@ -3,7 +3,7 @@ import { analyze } from "./analyze";
 import { WORK, WORKOUT } from "./mode";
 import { at, emptyDay, toggleTodo, type Days, type Todo } from "./model";
 import { clean } from "./store";
-import { allTags, cleanTag, collect, usedTags } from "./tags";
+import { allTags, cleanTag, collect, mergeOrder, moveTag, usedTags } from "./tags";
 
 const todo = (text: string, done: boolean, tags?: string[]): Todo => ({ id: text, text, done, ...(tags && { tags }) });
 const day = (date: string, todos: Todo[], tags: string[] = []): Days => ({ [date]: { ...emptyDay(date), todos, tags } });
@@ -45,4 +45,14 @@ it("태그 화면에서 체크하면 태그를 지닌 채 한 일로 옮겨지�
   expect(collect(next, "포트폴리오").count).toBe(3);
   expect(collect({ ...days, "2026-12-02": toggleTodo(d, "인쇄") }, "포트폴리오").left).toHaveLength(1);
   expect(toggleTodo(d, "없는 id")).toBe(d);
+});
+it("정한 순서대로 놓고, 새 태그는 뒤에, 지운 태그는 제자리에 둔다", () => {
+  expect(moveTag(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
+  expect(moveTag(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
+  expect(allTags(days, WORK, ["자소서"], ["졸업", "자소서", "개인"])).toEqual(["졸업", "개인", "포트폴리오", "과제", "공부"]);
+  expect(usedTags(days, ["졸업", "없는 태그"])).toEqual(["졸업", "포트폴리오", "공부"]);
+  // 태그 화면에서는 쓴 태그만 보인다. 나머지 자리는 그대로다.
+  const order = mergeOrder(days, WORK, [], ["졸업", "공부", "포트폴리오"]);
+  expect(order).toEqual(["졸업", "자소서", "과제", "개인", "공부", "포트폴리오"]);
+  expect(usedTags(days, order)).toEqual(["졸업", "공부", "포트폴리오"]);
 });

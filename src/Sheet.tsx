@@ -14,6 +14,7 @@ export default function Sheet({ label, onClose, children }: { label: string; onC
     const start = (e: TouchEvent) => {
       if (timer) return;
       const t = e.touches[0];
+      if ((e.target as Element).closest(".grip")) { from = null; return; } // 태그를 옮기는 손잡이
       const free = e.touches.length === 1 && (el.scrollTop <= 0 || !!(e.target as Element).closest(".dayhead"));
       if (dragging) settle();
       from = free ? { x: t.clientX, y: t.clientY } : null;

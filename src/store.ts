@@ -5,13 +5,15 @@ import type { Rule } from "./repeat";
 export type Settings = {
   /** 고르는 목록에서 지운 태그. 기본 태그도 지울 수 있다. */
   hidden: string[];
+  /** 직접 정한 태그 순서. 정한 적이 없으면 빈 배열 */
+  order: string[];
   /** 주간 목표 시간. 없으면 0 */
   goal: number;
   rules: Rule[];
   /** 서버에서 확인한 내용인지. 기기에 남은 예전 내용이면 false */
   fresh: boolean;
 };
-export const noSettings: Settings = { hidden: [], goal: 0, rules: [], fresh: false };
+export const noSettings: Settings = { hidden: [], order: [], goal: 0, rules: [], fresh: false };
 
 /** 저장소 교체 지점. 정식 버전은 firebase.ts의 userStore를 쓴다. */
 export interface Store {
@@ -20,12 +22,13 @@ export interface Store {
   save(day: Day): Promise<void>;
   watchSettings(cb: (s: Settings) => void): () => void;
   setHidden(tag: string, hidden: boolean): Promise<void>;
+  setOrder(tags: string[]): Promise<void>;
   setGoal(hours: number): Promise<void>;
   setRule(id: string, rule: Rule | null): Promise<void>;
 }
 
 /** 태그, 목표, 반복 설정을 이 기기에 저장한다. */
-const localSettings = (mode: Mode["key"]): Pick<Store, "watchSettings" | "setHidden" | "setGoal" | "setRule"> => {
+const localSettings = (mode: Mode["key"]): Pick<Store, "watchSettings" | "setHidden" | "setOrder" | "setGoal" | "setRule"> => {
   const key = `worklog.settings.${mode}`;
   const read = (): Settings => { try { return { ...noSettings, ...JSON.parse(localStorage.getItem(key) ?? "{}"), fresh: true }; } catch { return { ...noSettings, fresh: true }; } };
   let tell = (_: Settings) => {};
@@ -37,6 +40,7 @@ const localSettings = (mode: Mode["key"]): Pick<Store, "watchSettings" | "setHid
   return {
     watchSettings(cb) { tell = cb; cb(read()); return () => { tell = () => {}; }; },
     setHidden: (tag, on) => change((s) => ({ hidden: [...s.hidden.filter((t) => t !== tag), ...(on ? [tag] : [])] })),
+    setOrder: (order) => change(() => ({ order })),
     setGoal: (goal) => change(() => ({ goal })),
     setRule: (id, rule) => change((s) => ({ rules: [...s.rules.filter((r) => r.id !== id), ...(rule ? [rule] : [])] })),
   };
