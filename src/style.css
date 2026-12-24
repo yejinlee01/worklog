@@ -164,7 +164,12 @@ header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-
 .tags [aria-pressed="true"] { background: var(--ink); color: var(--bg); font-weight: 600; }
 .order { margin: 4px 0 8px; }
 .order li { display: flex; align-items: center; height: 48px; background: var(--bg); }
-.order span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order li:has(.err) { height: auto; padding-bottom: 8px; }
+.order .inline { flex: 1; align-items: center; flex-wrap: wrap; }
+.order .err { width: 100%; }
+.order .inline input { flex: 1; min-width: 0; }
+.order .inline .text { flex: none; }
+.order .name { flex: 1; min-width: 0; min-height: 44px; padding: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .order .held { position: relative; z-index: 1; border-radius: 12px; background: var(--field); }
 .grip { flex: none; display: grid; place-items: center; width: 44px; min-height: 44px; margin-right: -8px; color: var(--soft); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .held .grip { cursor: grabbing; }

@@ -42,9 +42,13 @@ export const userStore = (uid: string, mode: Mode["key"]): Store => {
   // 이 문서의 규칙은 본인만 읽고 쓰게 되어 있다. 지운 태그 말고 태그 순서, 목표, 반복, 캘린더 연결도 함께 둔다.
   watchSettings: (cb) => onSnapshot(settings, { includeMetadataChanges: true }, (d) => {
     const v = d.data();
-    cb({ hidden: v?.[mode] ?? [], order: v?.orders?.[mode] ?? [], goal: v?.goals?.[mode] ?? 0, rules: Object.values((v?.rules?.[mode] ?? {}) as Record<string, Rule>), fresh: !d.metadata.fromCache });
+    cb({ hidden: v?.[mode] ?? [], order: v?.orders?.[mode] ?? [], names: v?.names?.[mode] ?? {}, goal: v?.goals?.[mode] ?? 0, rules: Object.values((v?.rules?.[mode] ?? {}) as Record<string, Rule>), fresh: !d.metadata.fromCache });
   }, () => cb(noSettings)),
   setOrder: (tags) => setDoc(settings, { orders: { [mode]: tags } }, { merge: true }),
+  changeTags: ({ hidden, order, names, rules }) => setDoc(settings, {
+    ...(hidden && { [mode]: hidden }), ...(order && { orders: { [mode]: order } }), ...(names && { names: { [mode]: names } }),
+    ...(rules && { rules: { [mode]: Object.fromEntries(rules.map((r) => [r.id, r])) } }),
+  }, { merge: true }),
   setGoal: (hours) => setDoc(settings, { goals: { [mode]: hours } }, { merge: true }),
   setRule: (id, rule) => setDoc(settings, { rules: { [mode]: { [id]: rule ?? deleteField() } } }, { merge: true }),
   setHidden: (tag, hidden) => setDoc(settings, { [mode]: hidden ? arrayUnion(tag) : arrayRemove(tag) }, { merge: true }),

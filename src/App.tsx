@@ -14,7 +14,7 @@ import ModeSwitch from "./ModeSwitch";
 import { Grain } from "./Pencil";
 import Sheet from "./Sheet";
 import TagView from "./TagView";
-import { mergeOrder } from "./tags";
+import { allTags, baseTags, cleanTag, mergeOrder } from "./tags";
 import Week from "./Week";
 import type { Visit } from "./visits";
 import Visitors from "./Visitors";
@@ -62,7 +62,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
   const [mode, setMode] = useState<Mode>(() => {
     try { return localStorage.getItem("worklog.mode") === "workout" ? WORKOUT : WORK; } catch { return WORK; }
   });
-  const { days, status, save, kind, update, retry, hidden, hideTag, order, orderTags, goal, saveGoal, settingsFailed } = books[mode.key];
+  const { days, status, save, kind, update, retry, hidden, hideTag, order, orderTags, names, renameTag, goal, saveGoal, settingsFailed } = books[mode.key];
   const [now, setNow] = useNow();
   const isWide = useWide();
   const friends = useFriendships(social);
@@ -221,13 +221,23 @@ export default function App({ openStore, account, social, calendars, loadVisits 
   const visible = [selected];
   for (let d = gridFrom; d <= gridTo; d = shiftDate(d, 1)) visible.push(d);
   const filled = fillDays(days, books[mode.key].rules, visible, today);
-  const reorder = (shown: string[]) => orderTags(mergeOrder(days, mode, order, shown)).catch((e) => {
+  const reorder = (shown: string[]) => orderTags(mergeOrder(days, { tags: baseTags(mode, names) }, order, shown)).catch((e) => {
     notify("순서를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요");
     throw e;
   });
+  const tags = allTags(filled, { tags: baseTags(mode, names) }, hidden, order);
+  /** 바꿀 수 없으면 까닭을 돌려준다. */
+  const rename = (from: string, text: string) => {
+    const to = cleanTag(text);
+    if (!to) return "이름을 적어 주세요";
+    if (to === from) return "";
+    if (tags.includes(to)) return `‘${to}’은(는) 이미 있어요. 다른 이름을 적어 주세요`;
+    notify(`‘${from}’ 이름을 ‘${to}’로 바꿨어요`, renameTag(from, to));
+    return "";
+  };
   const panel = (
     <DayPanel key={mode.key + selected} date={selected} days={filled} now={now} disabled={!ready} save={save} synced={!!link?.on}
-      repeats={repeats[mode.key]} hidden={hidden} hideTag={hideTag} order={order} reorder={reorder} carry={carry} update={repeats[mode.key].update} notify={notify} retry={retry} onClose={isWide ? undefined : close} />
+      repeats={repeats[mode.key]} hidden={hidden} hideTag={hideTag} tags={tags} reorder={reorder} rename={rename} carry={carry} update={repeats[mode.key].update} notify={notify} retry={retry} onClose={isWide ? undefined : close} />
   );
 
   return (
@@ -278,7 +288,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
           {view === "calendar" && ready && <Goal key={mode.key} days={days} now={now} today={today} goal={goal} onSave={saveGoal} />}
           </div>}
 
-          {view === "visitors" ? <Visitors now={now} load={loadVisits!} /> : view === "friends" ? <Friends social={social!} friends={friends} now={now} notify={notify} /> : view === "tags" ? ready && <TagView key={mode.key} days={days} order={order} reorder={reorder} today={today} save={save} onSelect={show} update={update} notify={notify} retry={retry} /> : view === "analysis" ? ready && <Analysis key={mode.key + month} month={month} days={days} now={now} /> : <div className="span-view"
+          {view === "visitors" ? <Visitors now={now} load={loadVisits!} /> : view === "friends" ? <Friends social={social!} friends={friends} now={now} notify={notify} /> : view === "tags" ? ready && <TagView key={mode.key} days={days} order={order} reorder={reorder} rename={rename} today={today} save={save} onSelect={show} update={update} notify={notify} retry={retry} /> : view === "analysis" ? ready && <Analysis key={mode.key + month} month={month} days={days} now={now} /> : <div className="span-view"
             onTouchStart={(e) => { touch.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
             onTouchEnd={(e) => {
               if (!touch.current) return;

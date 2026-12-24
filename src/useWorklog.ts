@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { emptyDay, type Day, type Days } from "./model";
-import type { Mode } from "./mode";
+import { WORK, WORKOUT, type Mode } from "./mode";
 import type { Rule } from "./repeat";
 import { noSettings, type OpenStore, type Store } from "./store";
+import { planRename, type TagChange } from "./tags";
 
 export type SaveState = "idle" | "saving" | "error";
 export type Worklog = ReturnType<typeof useWorklog>;
@@ -84,10 +85,21 @@ export function useWorklog(openStore: OpenStore, mode: Mode["key"]) {
 
   const orderTags = useCallback((tags: string[]) => store.current?.setOrder(tags) ?? Promise.reject(new Error("closed")), []);
 
+  /** 태그 이름을 바꾸고 되돌리기를 돌려준다. */
+  const renameTag = (from: string, to: string) => {
+    const { prev, next, dates, rename, restore } = planRename(latest.current, mode === "work" ? WORK : WORKOUT, settings, from, to);
+    const apply = (change: TagChange, fn: (d: Day) => Day) => {
+      if (Object.keys(change).length) store.current?.changeTags(change).catch(() => setSettingsFailed((n) => n + 1));
+      dates.forEach((d) => update(d, fn));
+    };
+    apply(next, rename);
+    return () => apply(prev, restore);
+  };
+
   const [settingsFailed, setSettingsFailed] = useState(0);
   const saveGoal = useCallback((hours: number) => { store.current?.setGoal(hours).catch(() => setSettingsFailed((n) => n + 1)); }, []);
   const saveRule = useCallback((id: string, rule: Rule | null) => { store.current?.setRule(id, rule).catch(() => setSettingsFailed((n) => n + 1)); }, []);
 
-  return { days, status, save, kind, update, retry, hideTag, orderTags, saveGoal, saveRule, settingsFailed,
-    hidden: settings.hidden, order: settings.order, goal: settings.goal, rules: settings.rules, fresh: settings.fresh && server && status === "ready" };
+  return { days, status, save, kind, update, retry, hideTag, orderTags, renameTag, saveGoal, saveRule, settingsFailed,
+    hidden: settings.hidden, order: settings.order, names: settings.names, goal: settings.goal, rules: settings.rules, fresh: settings.fresh && server && status === "ready" };
 }

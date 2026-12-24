@@ -3,15 +3,15 @@ import type { Notify } from "./App";
 import { dday } from "./due";
 import { useMode } from "./mode";
 import { parseDate, toggleTodo, type Day, type Days, type Todo } from "./model";
-import TagOrder from "./TagOrder";
-import { collect, usedTags } from "./tags";
+import TagOrder, { type Rename } from "./TagOrder";
+import { cleanTag, collect, usedTags } from "./tags";
 import type { SaveState } from "./useWorklog";
 
 const name = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "short" });
 
 /** 태그 하나를 골라 그동안 한 일을 날짜별로 모아 보고, 바로 체크한다. */
-export default function TagView({ days, order, reorder, today, save, onSelect, update, notify, retry }: {
-  days: Days; order: string[]; reorder: (tags: string[]) => Promise<void>; today: string; save: SaveState; onSelect: (date: string) => void;
+export default function TagView({ days, order, reorder, rename, today, save, onSelect, update, notify, retry }: {
+  days: Days; order: string[]; reorder: (tags: string[]) => Promise<void>; rename: Rename; today: string; save: SaveState; onSelect: (date: string) => void;
   update: (date: string, fn: (d: Day) => Day) => void; notify: Notify; retry: () => void;
 }) {
   const mode = useMode();
@@ -53,10 +53,14 @@ export default function TagView({ days, order, reorder, today, save, onSelect, u
   );
   return (
     <div className="tagview">
-      {editing && <TagOrder tags={used} onOrder={reorder} />}
+      {editing && <TagOrder tags={used} onOrder={reorder} onRename={(from, to) => {
+        const error = rename(from, to);
+        if (!error && from === tag) setPicked(cleanTag(to));
+        return error;
+      }} />}
       <div className="tags" role="group" aria-label={`${mode.tagTab} 고르기`}>
         {!editing && used.map((t) => <button key={t} aria-pressed={t === tag} onClick={() => setPicked(t)}>{t}</button>)}
-        {used.length > 1 && <button className="text" onClick={() => { setPicked(tag); setEditing(!editing); }}>{editing ? "편집 끝내기" : "순서 바꾸기"}</button>}
+        <button className="text" onClick={() => { setPicked(tag); setEditing(!editing); }}>{editing ? "편집 끝내기" : `${mode.tagTab} 편집`}</button>
       </div>
       <h2 aria-live="polite">{tag}</h2>
       <p className="summary">{done.length ? <>{count > 0 && <>한 일 <b>{count}개</b> · </>}<b>{done.length}일</b></> : "아직 끝낸 일이 없어요"}</p>

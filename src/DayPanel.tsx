@@ -7,8 +7,9 @@ import { useMode } from "./mode";
 import Plan from "./Plan";
 import { ruleText } from "./repeat";
 import TagPicker from "./TagPicker";
+import type { Rename } from "./TagOrder";
 import TodoOptions from "./TodoOptions";
-import { allTags, tagsOf } from "./tags";
+import { cleanTag, tagsOf } from "./tags";
 import type { Repeats } from "./useRepeats";
 import type { SaveState } from "./useWorklog";
 
@@ -19,9 +20,9 @@ type Update = (date: string, fn: (d: Day) => Day) => void;
 /** 못 끝낸 할 일을 다음날로 넘기고, 알릴 말과 되돌리기를 돌려준다. */
 type Carry = (date: string) => { text: string; undo: () => void };
 
-export default function DayPanel({ date, days, now, disabled, save, synced, repeats, hidden, hideTag, order, reorder, carry, update, notify, retry, onClose }: {
+export default function DayPanel({ date, days, now, disabled, save, synced, repeats, hidden, hideTag, tags, reorder, rename, carry, update, notify, retry, onClose }: {
   date: string; days: Days; now: number; disabled: boolean; save: SaveState; repeats: Repeats;
-  hidden: string[]; hideTag: (tag: string, hide: boolean) => Promise<void>; order: string[]; reorder: (tags: string[]) => Promise<void>;
+  hidden: string[]; hideTag: (tag: string, hide: boolean) => Promise<void>; tags: string[]; reorder: (tags: string[]) => Promise<void>; rename: Rename;
   /** 구글 캘린더에 연결돼 있으면 예정이 저절로 들어간다 */
   synced: boolean; carry: Carry; update: Update; notify: Notify; retry: () => void; onClose?: () => void;
 }) {
@@ -38,7 +39,7 @@ export default function DayPanel({ date, days, now, disabled, save, synced, repe
       </div>
       <fieldset disabled={disabled}>
         <Times {...{ date, day, days, now, total, carry, update, notify }} />
-        <Todos {...{ date, day, days, today: ymd(now), repeats, hidden, hideTag, order, reorder, update, notify }} />
+        <Todos {...{ date, day, days, today: ymd(now), repeats, hidden, hideTag, tags, reorder, rename, update, notify }} />
         {date > ymd(now) && <Plan {...{ date, days, synced, update, notify }} />}
         <OldTags {...{ date, day, update }} />
       </fieldset>
@@ -148,8 +149,8 @@ function TimeForm({ date, days, now, prev, onSave, onCancel, onRemove }: {
 }
 
 /** 할 일과 작업 내용은 같은 목록이다. 체크하면 작업 내용으로 넘어가고, 풀면 할 일로 돌아온다. */
-function Todos({ date, day, days, today, repeats, hidden, hideTag, order, reorder, update, notify }: {
-  date: string; day: Day; days: Days; today: string; repeats: Repeats; hidden: string[]; hideTag: (tag: string, hide: boolean) => Promise<void>; order: string[]; reorder: (tags: string[]) => Promise<void>; update: Update; notify: Notify;
+function Todos({ date, day, days, today, repeats, hidden, hideTag, tags: all, reorder, rename, update, notify }: {
+  date: string; day: Day; days: Days; today: string; repeats: Repeats; hidden: string[]; hideTag: (tag: string, hide: boolean) => Promise<void>; tags: string[]; reorder: (tags: string[]) => Promise<void>; rename: Rename; update: Update; notify: Notify;
 }) {
   const mode = useMode();
   const [text, setText] = useState("");
@@ -157,10 +158,14 @@ function Todos({ date, day, days, today, repeats, hidden, hideTag, order, reorde
   const [tagging, setTagging] = useState<string | null>(null); // 마감, 반복, 태그를 고치는 할 일
   const [literal, setLiteral] = useState(false); // 날짜나 태그로 읽지 않고 적은 그대로 둔다
   const line = parseLine(text, today), read = !!(line.date || line.due || line.on || line.tags.length);
-  const all = allTags(days, mode, hidden, order);
   const hide = (tag: string, on: boolean) => hideTag(tag, on).catch(() => notify("바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요"));
   const picker = {
     all, onOrder: reorder,
+    onRename: (from: string, to: string) => {
+      const error = rename(from, to);
+      if (!error) setTags((list) => list.map((x) => (x === from ? cleanTag(to) : x)));
+      return error;
+    },
     onRemove: (tag: string) => {
       void hide(tag, true);
       setTags((list) => list.filter((x) => x !== tag));
