@@ -45,6 +45,7 @@ h3 { font-size: 16px; font-weight: 600; margin-bottom: 8px; display: flex; justi
 h3 b { font-weight: 400; color: var(--soft); }
 input, textarea { width: 100%; min-height: 48px; padding: 12px 16px; border: 1px solid transparent; border-radius: 12px; background: var(--field); }
 textarea { resize: vertical; display: block; }
+.lineinput { resize: none; field-sizing: content; max-height: 144px; scroll-margin: 160px 0; }
 :is(input, textarea):focus { outline: none; border-color: var(--ink); background: var(--bg); }
 ::placeholder { color: var(--soft); opacity: 1; }
 .text { color: var(--soft); padding: 0 8px; flex: none; }
@@ -229,8 +230,11 @@ header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-
 .inline { display: flex; gap: 8px; }
 .inline .text { margin-right: -8px; }
 .todos .row { padding: 4px 0; }
-.todos label { display: flex; align-items: center; gap: 12px; flex: 1; min-height: 48px; cursor: pointer; }
-.todos [type="checkbox"] { width: 24px; height: 24px; min-height: 0; flex: none; margin: 0; accent-color: var(--pencil); }
+.todo { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; min-height: 48px; }
+.todo > span { min-width: 0; overflow-wrap: anywhere; }
+/* 누르는 칸은 체크박스보다 넓은 44px, 보이는 자리는 왼쪽 끝에 맞춘다 */
+.todo label { flex: none; display: grid; place-items: center; width: 44px; min-height: 44px; margin-left: -10px; cursor: pointer; }
+.todos [type="checkbox"] { cursor: pointer; width: 24px; height: 24px; min-height: 0; flex: none; margin: 0; accent-color: var(--pencil); }
 .todos:not(:empty) + form { margin-top: 8px; }
 summary { min-height: 48px; display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }

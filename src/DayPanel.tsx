@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Notify } from "./App";
+import Check from "./Check";
 import { dday } from "./due";
 import { parseLine } from "./line";
+import LineInput from "./LineInput";
 import { buildSession, dayTotal, emptyDay, fmtDur, hm, isStale, parseDate, toggleTodo, ymd, type Day, type Days, type Session, type Todo } from "./model";
 import Fold, { refocus } from "./Fold";
 import { useMode } from "./mode";
-import { onPasteLines } from "./paste";
 import Plan from "./Plan";
 import type { Project } from "./projects";
 import { ruleText } from "./repeat";
@@ -196,7 +197,7 @@ function Todos({ date, day, days, today, repeats, hidden, hideTag, tags: all, re
       const { first, undo } = repeats.create(v.text, all, v.on);
       notify(`${ruleText(v.on)} 적을게요. 처음은 ${first === today ? "오늘" : short.format(parseDate(first))}이에요`, undo);
     } else {
-      const todo: Todo = { id: crypto.randomUUID(), text: v.text, done: false, ...(all.length > 0 && { tags: all }), ...(v.due && { due: v.due }) };
+      const todo: Todo = { id: crypto.randomUUID(), text: v.text.slice(0, 200), done: false, ...(all.length > 0 && { tags: all }), ...(v.due && { due: v.due }) };
       update(to, (d) => ({ ...d, todos: [...d.todos, todo] }));
       if (to !== date) notify(`${short.format(parseDate(to))}에 적었어요`, () => update(to, (d) => ({ ...d, todos: d.todos.filter((x) => x.id !== todo.id) })));
     }
@@ -226,10 +227,7 @@ function Todos({ date, day, days, today, repeats, hidden, hideTag, tags: all, re
       {day.todos.filter((t) => t.done === done).map((t) => (
         <li key={t.id}>
           <div className="row">
-            <label>
-              <input id={`todo-${t.id}`} type="checkbox" checked={t.done} onChange={() => toggle(t)} />
-              <span>{t.text}{note(t) && <small>{note(t)}</small>}</span>
-            </label>
+            <Check id={`todo-${t.id}`} checked={t.done} onChange={() => toggle(t)}>{t.text}{note(t) && <small>{note(t)}</small>}</Check>
             <button className="text" aria-expanded={tagging === t.id} aria-label={`${t.text} 설정`} onClick={() => setTagging(tagging === t.id ? null : t.id)}>{tagging === t.id ? "닫기" : "설정"}</button>
             <button className="text" aria-label={`${t.text} 삭제`} onClick={() => remove(t)}>삭제</button>
           </div>
@@ -252,7 +250,7 @@ function Todos({ date, day, days, today, repeats, hidden, hideTag, tags: all, re
         <h3>{mode.todo}</h3>
         {list(false)}
         <form className="inline" onSubmit={(e) => { e.preventDefault(); add(); }}>
-          <input id="todo-new" aria-label={`새 ${mode.todo}`} placeholder={mode.todoPlaceholder} maxLength={200} enterKeyHint="done" value={text} onChange={(e) => setText(e.target.value)} onPaste={onPasteLines(addLines)} />
+          <LineInput id="todo-new" label={`새 ${mode.todo}`} placeholder={mode.todoPlaceholder} value={text} onChange={setText} onLines={addLines} />
           <button className="text">추가</button>
         </form>
         {read && (

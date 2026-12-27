@@ -22,6 +22,18 @@ export const startPwa = () => {
   });
 };
 
+/** 휴대폰에서는 앱을 껐다 켜도 옛 화면이 그대로 떠오른다. 다시 볼 때 새 버전이 있으면 새로 연다. 적던 글이 있으면 다음으로 미룬다. */
+export const startUpdates = () => document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState !== "visible") return;
+  const script = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute("src");
+  try {
+    const res = await fetch("./", { cache: "no-cache" });
+    if (!script || !res.ok || (await res.text()).includes(script)) return;
+    const writing = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input:not([type=checkbox]), textarea")].some((el) => el.value || el === document.activeElement);
+    if (!writing) location.reload();
+  } catch { /* 인터넷이 없으면 지금 화면을 그대로 쓴다 */ }
+});
+
 /** prompt: 버튼으로 바로 설치, ios: 사파리 메뉴로 설치, null: 이미 설치했거나 지원하지 않음 */
 export const useInstall = () => {
   const event = useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => saved);

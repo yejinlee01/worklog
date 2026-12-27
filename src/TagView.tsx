@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import type { Notify } from "./App";
+import Check from "./Check";
 import { dday } from "./due";
 import Fold, { refocus } from "./Fold";
+import LineInput from "./LineInput";
 import { useMode } from "./mode";
 import { parseDate, toggleTodo, type Day, type Days, type Todo } from "./model";
-import { onPasteLines } from "./paste";
 import { byAge, reorderProjects, waiting, type Project, type Want } from "./projects";
 import TagOrder, { type Rename } from "./TagOrder";
 import { cleanTag, collect, viewTags, type TagChange } from "./tags";
@@ -27,6 +28,7 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
   const [picked, setPicked] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<string | null>(null); // 고치는 프로젝트 id 또는 "new"
+  const [adding, setAdding] = useState<string | null>(null); // 할 일을 적고 있는 프로젝트 id
   const [sorting, setSorting] = useState(false); // 프로젝트 순서를 바꾸는 중
   const tag = picked !== null && shown.includes(picked) ? picked : shown[0];
 
@@ -84,6 +86,7 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
     const p: Project = { id: old?.id ?? crypto.randomUUID(), tag, name: title, pages, at: old?.at ?? Date.now() };
     saveTags({ projects: { [p.id]: p } });
     setForm(null);
+    if (!old) setAdding(p.id); // 만들자마자 이어서 적을 수 있게 한다
   };
   const removeProject = (p: Project) => {
     const gone = mine.filter((w) => w.project === p.id);
@@ -101,10 +104,9 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
         <li key={d.date}>
           <button className="wd" onClick={() => onSelect(d.date)}>{d.date.slice(0, 4) !== today.slice(0, 4) && `${d.date.slice(0, 4)}년 `}{name.format(parseDate(d.date))}</button>
           {d.todos.map((t) => (
-            <label key={t.id}>
-              <input id={`tagged-${t.id}`} type="checkbox" checked={t.done} onChange={() => toggle(d.date, t)} />
-              <span>{t.text}{t.due && !t.done && <small>마감 {dday(t.due, today)}</small>}</span>
-            </label>
+            <Check key={t.id} id={`tagged-${t.id}`} checked={t.done} onChange={() => toggle(d.date, t)}>
+              {t.text}{t.due && !t.done && <small>마감 {dday(t.due, today)}</small>}
+            </Check>
           ))}
           {d.whole && !d.todos.length && <p className="hint">하루 전체에 붙인 {mode.tagTab}</p>}
         </li>
@@ -115,7 +117,7 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
     <ul className="todos">
       {items.map((w) => (
         <li key={w.id} className="row">
-          <label><input id={`tagged-${w.id}`} type="checkbox" checked={false} onChange={() => finish(w)} /><span>{w.text}</span></label>
+          <Check id={`tagged-${w.id}`} checked={false} onChange={() => finish(w)}>{w.text}</Check>
           <button className="text" aria-label={`${w.text} 삭제`} onClick={() => remove(w)}>삭제</button>
         </li>
       ))}
@@ -130,7 +132,7 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
       <>
         {waitlist(mine.filter((w) => groupOf(w) === group))}
         {list(pick(left, group))}
-        <Add key={`${tag} ${group}`} label={title ? `${title} ${mode.todo}` : `${tag} ${mode.todo}`} placeholder={title ? "고칠 점이나 할 일" : `${mode.todo} 적기`} onAdd={(lines) => add(lines, group)} />
+        {(!group || adding === group) && <Add key={`${tag} ${group}`} onClose={group ? () => setAdding((now) => (now === group ? null : now)) : undefined} label={title ? `${title} ${mode.todo}` : `${tag} ${mode.todo}`} placeholder={title ? "고칠 점이나 할 일" : `${mode.todo} 적기`} onAdd={(lines) => add(lines, group)} />}
         {finishedFold(group)}
       </>
   );
@@ -150,7 +152,7 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
         return error;
       }} />}
       <div className="tags" role="group" aria-label={`${mode.tagTab} 고르기`}>
-        {!editing && shown.map((t) => <button key={t} aria-pressed={t === tag} onClick={() => { setPicked(t); setForm(null); setSorting(false); }}>{t}</button>)}
+        {!editing && shown.map((t) => <button key={t} aria-pressed={t === tag} onClick={() => { setPicked(t); setForm(null); setSorting(false); setAdding(null); }}>{t}</button>)}
         <button className="text" onClick={() => { setPicked(tag); setEditing(!editing); }}>{editing ? "편집 끝내기" : `${mode.tagTab} 편집`}</button>
       </div>
       <h2 aria-live="polite">{tag}</h2>
@@ -165,7 +167,10 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
         <section key={p.id} className="project" aria-label={p.name}>
           {form === p.id
             ? <ProjectForm project={p} onSave={(title, n) => saveProject(p, title, n)} onCancel={() => setForm(null)} onRemove={() => removeProject(p)} />
-            : <h3><span>{p.name}{p.pages > 0 && <b>{p.pages}페이지</b>}</span><button className="text" aria-label={`${p.name} 수정`} onClick={() => setForm(p.id)}>수정</button></h3>}
+            : <h3><span>{p.name}{p.pages > 0 && <b>{p.pages}페이지</b>}</span>
+              <button className="text" aria-label={adding === p.id ? `${p.name} ${mode.todo} 적기 닫기` : `${p.name}에 ${mode.todo} 적기`} aria-expanded={adding === p.id}
+                onMouseDown={(e) => e.preventDefault()} onClick={() => setAdding(adding === p.id ? null : p.id)}>{adding === p.id ? "닫기" : `+ ${mode.todo}`}</button>
+              <button className="text" aria-label={`${p.name} 수정`} onClick={() => setForm(p.id)}>수정</button></h3>}
           {body(p.id, p.name)}
         </section>
       ))}
@@ -177,12 +182,16 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
   );
 }
 
-function Add({ label, placeholder, onAdd }: { label: string; placeholder: string; onAdd: (lines: string[]) => void }) {
+/** onClose가 있으면 비운 채로 다른 곳을 누르거나 Enter, Esc를 누를 때 닫힌다. */
+function Add({ label, placeholder, onAdd, onClose }: { label: string; placeholder: string; onClose?: () => void; onAdd: (lines: string[]) => void }) {
   const [text, setText] = useState("");
+  const form = useRef<HTMLFormElement>(null);
   return (
-    <form className="inline" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onAdd([text.trim()]); setText(""); }}>
-      <input aria-label={`새 ${label}`} placeholder={placeholder} maxLength={200} enterKeyHint="done" value={text} onChange={(e) => setText(e.target.value)}
-        onPaste={onPasteLines((lines) => { onAdd(lines); setText(""); })} />
+    <form className="inline" ref={form} onSubmit={(e) => { e.preventDefault(); if (text.trim()) onAdd([text.trim().slice(0, 200)]); else onClose?.(); setText(""); }}
+      onKeyDown={(e) => { if (e.key === "Escape") onClose?.(); }}
+      // 누르던 것이 밀려나지 않게 잠시 뒤에 닫는다. 복사하러 다른 앱에 다녀올 때는 초점이 남아 있어 닫히지 않는다.
+      onBlur={() => { if (onClose && !text.trim()) setTimeout(() => { if (form.current && !form.current.contains(document.activeElement)) onClose(); }, 250); }}>
+      <LineInput label={`새 ${label}`} placeholder={placeholder} value={text} autoFocus={!!onClose} onChange={setText} onLines={(lines) => { onAdd(lines); setText(""); }} />
       <button className="text">추가</button>
     </form>
   );
