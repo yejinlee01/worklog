@@ -5,6 +5,7 @@ import { dday } from "./due";
 import { parseLine } from "./line";
 import LineInput from "./LineInput";
 import { buildSession, dayTotal, emptyDay, fmtDur, hm, isStale, parseDate, toggleTodo, ymd, type Day, type Days, type Session, type Todo } from "./model";
+import Fix from "./Fix";
 import Fold, { refocus } from "./Fold";
 import { useMode } from "./mode";
 import Plan from "./Plan";
@@ -222,15 +223,16 @@ function Todos({ date, day, days, today, repeats, hidden, hideTag, tags: all, re
     !t.done && repeats.ruleOf(t) && ruleText(repeats.ruleOf(t)!.on),
     !t.done && t.carried && `${Number(t.carried.slice(5, 7))}월 ${Number(t.carried.slice(8))}일에서 넘어왔어요`,
   ].filter(Boolean).join(" · ");
+  const close = (t: Todo) => { setTagging(null); refocus(`todo-${t.id}-text`); };
   const list = (done: boolean) => (
     <ul className="todos">
       {day.todos.filter((t) => t.done === done).map((t) => (
         <li key={t.id}>
           <div className="row">
-            <Check id={`todo-${t.id}`} checked={t.done} onChange={() => toggle(t)}>{t.text}{note(t) && <small>{note(t)}</small>}</Check>
-            <button className="text" aria-expanded={tagging === t.id} aria-label={`${t.text} 설정`} onClick={() => setTagging(tagging === t.id ? null : t.id)}>{tagging === t.id ? "닫기" : "설정"}</button>
-            <button className="text" aria-label={`${t.text} 삭제`} onClick={() => remove(t)}>삭제</button>
+            <Check id={`todo-${t.id}`} checked={t.done} onChange={() => toggle(t)} open={tagging === t.id} onEdit={() => setTagging(tagging === t.id ? null : t.id)}>{t.text}{note(t) && <small>{note(t)}</small>}</Check>
           </div>
+          {tagging === t.id && <Fix text={t.text} onCancel={() => close(t)} onRemove={() => { setTagging(null); remove(t); }}
+            onSave={(text) => { set((list) => list.map((x) => (x.id === t.id ? { ...x, text } : x))); close(t); }} />}
           {tagging === t.id && <TodoOptions todo={t} rule={repeats.ruleOf(t)} today={today}
             onDue={(due) => set((list) => list.map((x) => { if (x.id !== t.id) return x; const { due: _, ...rest } = x; return due ? { ...rest, due } : rest; }))}
             onRepeat={(on) => { const undo = repeats.change(date, t, on, tagsOf(t)); if (!on.length) notify("반복을 그만뒀어요. 앞으로 적어 둔 것도 지웠어요", undo); }} />}

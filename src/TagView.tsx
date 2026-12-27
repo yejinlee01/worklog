@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import type { Notify } from "./App";
 import Check from "./Check";
 import { dday } from "./due";
+import Fix from "./Fix";
 import Fold, { refocus } from "./Fold";
 import LineInput from "./LineInput";
 import { useMode } from "./mode";
@@ -62,7 +63,9 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
   };
   const toggle = (date: string, t: Todo) => {
     // 날짜 없이 적었던 것은 그날 기록에서 빼면 다시 할 일로 돌아온다
-    if (t.done && wants.some((w) => w.id === t.id)) {
+    const want = wants.find((w) => w.id === t.id);
+    if (t.done && want) {
+      if (want.text !== t.text) saveTags({ wants: { [t.id]: { ...want, text: t.text } } }); // 캘린더에서 고친 글을 이어받는다
       drop(date, t.id);
       notify(`‘${t.text}’ ${mode.todo}로 되돌렸어요`, () => put(date, t));
     } else {
@@ -85,12 +88,10 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
     const want = wants.find((w) => w.id === id); // 체크를 풀어 할 일로 돌아와도 고친 글이 남게 한다
     if (want) saveTags({ wants: { [id]: { ...want, text } } });
   };
-  const fixer = (x: { id: string; text: string }, date?: string) => {
-    const close = () => { setFixing(null); refocus(`fix-${x.id}`); };
-    return <Fix text={x.text} onCancel={close} onSave={(text) => { if (text !== x.text) rewrite(x.id, text, date); close(); }} />;
+  const fixer = (x: { id: string; text: string }, date?: string, onRemove?: () => void) => {
+    const close = () => { setFixing(null); refocus(`tagged-${x.id}-text`); };
+    return <Fix text={x.text} focus onCancel={close} onRemove={onRemove} onSave={(text) => { if (text !== x.text) rewrite(x.id, text, date); close(); }} />;
   };
-  const fixButton = (x: { id: string; text: string }) =>
-    <button id={`fix-${x.id}`} className="text" aria-label={`${x.text} 수정`} onClick={() => setFixing(x.id)}>수정</button>;
   const remove = (w: Want) => {
     saveTags({ wants: { [w.id]: null } });
     notify(`‘${w.text}’ 지웠어요`, () => saveTags({ wants: { [w.id]: w } }));
@@ -118,12 +119,11 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
           <button className="wd" onClick={() => onSelect(d.date)}>{d.date.slice(0, 4) !== today.slice(0, 4) && `${d.date.slice(0, 4)}년 `}{name.format(parseDate(d.date))}</button>
           {d.todos.map((t) => (
             <div key={t.id} className="row">
-              {fixing === t.id ? fixer(t, d.date) : <>
-                <Check id={`tagged-${t.id}`} checked={t.done} onChange={() => toggle(d.date, t)}>
+              {fixing === t.id ? fixer(t, d.date) : (
+                <Check id={`tagged-${t.id}`} checked={t.done} onChange={() => toggle(d.date, t)} open={false} onEdit={() => setFixing(t.id)}>
                   {t.text}{t.due && !t.done && <small>마감 {dday(t.due, today)}</small>}
                 </Check>
-                {fixButton(t)}
-              </>}
+              )}
             </div>
           ))}
           {d.whole && !d.todos.length && <p className="hint">하루 전체에 붙인 {mode.tagTab}</p>}
@@ -135,11 +135,8 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
     <ul className="todos">
       {items.map((w) => (
         <li key={w.id} className="row">
-          {fixing === w.id ? fixer(w) : <>
-            <Check id={`tagged-${w.id}`} checked={false} onChange={() => finish(w)}>{w.text}</Check>
-            {fixButton(w)}
-            <button className="text" aria-label={`${w.text} 삭제`} onClick={() => remove(w)}>삭제</button>
-          </>}
+          {fixing === w.id ? fixer(w, undefined, () => { setFixing(null); remove(w); })
+            : <Check id={`tagged-${w.id}`} checked={false} onChange={() => finish(w)} open={false} onEdit={() => setFixing(w.id)}>{w.text}</Check>}
         </li>
       ))}
     </ul>
@@ -188,10 +185,9 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
         <section key={p.id} className="project" aria-label={p.name}>
           {form === p.id
             ? <ProjectForm project={p} onSave={(title, n) => saveProject(p, title, n)} onCancel={() => setForm(null)} onRemove={() => removeProject(p)} />
-            : <h3><span>{p.name}{p.pages > 0 && <b>{p.pages}페이지</b>}</span>
+            : <h3><button className="name" title="눌러서 고치기" onClick={() => setForm(p.id)}>{p.name}{p.pages > 0 && <b>{p.pages}페이지</b>}</button>
               <button className="text" aria-label={adding === p.id ? `${p.name} ${mode.todo} 적기 닫기` : `${p.name}에 ${mode.todo} 적기`} aria-expanded={adding === p.id}
-                onMouseDown={(e) => e.preventDefault()} onClick={() => setAdding(adding === p.id ? null : p.id)}>{adding === p.id ? "닫기" : `+ ${mode.todo}`}</button>
-              <button className="text" aria-label={`${p.name} 수정`} onClick={() => setForm(p.id)}>수정</button></h3>}
+                onMouseDown={(e) => e.preventDefault()} onClick={() => setAdding(adding === p.id ? null : p.id)}>{adding === p.id ? "닫기" : `+ ${mode.todo}`}</button></h3>}
           {body(p.id, p.name)}
         </section>
       ))}
@@ -214,21 +210,6 @@ function Add({ label, placeholder, onAdd, onClose }: { label: string; placeholde
       onBlur={() => { if (onClose && !text.trim()) setTimeout(() => { if (form.current && !form.current.contains(document.activeElement)) onClose(); }, 250); }}>
       <LineInput label={`새 ${label}`} placeholder={placeholder} value={text} autoFocus={!!onClose} onChange={setText} onLines={(lines) => { onAdd(lines); setText(""); }} />
       <button className="text">추가</button>
-    </form>
-  );
-}
-
-/** 적어 둔 할 일의 글을 그 자리에서 고친다. Enter로 저장하고 Esc로 그만둔다. */
-function Fix({ text: old, onSave, onCancel }: { text: string; onSave: (text: string) => void; onCancel: () => void }) {
-  const [text, setText] = useState(old);
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => form.current?.querySelector("textarea")?.setSelectionRange(old.length, old.length), []); // 글 끝에서 이어 쓴다
-  return (
-    <form className="inline fix" ref={form} onSubmit={(e) => { e.preventDefault(); if (text.trim()) onSave(text.trim().slice(0, 200)); }}
-      onKeyDown={(e) => { if (e.key === "Escape" && !e.nativeEvent.isComposing) onCancel(); }}>
-      <LineInput label="할 일 고치기" placeholder={old} value={text} autoFocus onChange={setText} onLines={(lines) => setText(lines.join(" "))} />
-      <button type="button" className="text" onClick={onCancel}>취소</button>
-      <button className="text">저장</button>
     </form>
   );
 }
