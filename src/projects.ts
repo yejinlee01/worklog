@@ -14,6 +14,16 @@ export const patch = <T extends { id: string }>(list: T[], p: Patch<T> = {}) =>
   [...list.filter((x) => !(x.id in p)), ...Object.values(p).filter((x) => x !== null)];
 export const byAge = <T extends { at: number }>(list: T[]) => [...list].sort((a, b) => a.at - b.at);
 
+/** 만든 때(at)를 새 차례대로 나눠 주어 순서를 바꾼다. 달라진 것만 돌려준다. */
+export const reorderProjects = (list: Project[], ids: string[]): Patch<Project> => {
+  let last = -Infinity;
+  const slots = byAge(list).map((p) => (last = Math.max(p.at, last + 1)));
+  return Object.fromEntries(ids.flatMap((id, i) => {
+    const p = list.find((x) => x.id === id);
+    return p && p.at !== slots[i] ? [[id, { ...p, at: slots[i] }]] : [];
+  }));
+};
+
 /** 아직 날짜별 기록에 들어가지 않은 것 */
 export const waiting = (wants: Want[], days: Days) => {
   const used = new Set(Object.values(days).flatMap((d) => d.todos.map((t) => t.id)));

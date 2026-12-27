@@ -170,6 +170,7 @@ header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-
 .order .inline input { flex: 1; min-width: 0; }
 .order .inline .text { flex: none; }
 .order .name { flex: 1; min-width: 0; min-height: 44px; padding: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order span.name { line-height: 44px; }
 .order .held { position: relative; z-index: 1; border-radius: 12px; background: var(--field); }
 .grip { flex: none; display: grid; place-items: center; width: 44px; min-height: 44px; margin-right: -8px; color: var(--soft); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .held .grip { cursor: grabbing; }
@@ -209,6 +210,7 @@ header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-
 .tagview .summary + .summary { margin-top: 0; }
 .tagview details { margin-top: 8px; }
 .tagview summary { color: var(--soft); min-height: 44px; }
+.sortprojects { margin: 8px 0 0 -8px; }
 .project h3 { margin: 0 -8px 0 0; }
 .project h3 > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .project h3 b { margin-left: 8px; white-space: nowrap; }

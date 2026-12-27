@@ -4,7 +4,7 @@ import { dday } from "./due";
 import Fold, { refocus } from "./Fold";
 import { useMode } from "./mode";
 import { parseDate, toggleTodo, type Day, type Days, type Todo } from "./model";
-import { byAge, waiting, type Project, type Want } from "./projects";
+import { byAge, reorderProjects, waiting, type Project, type Want } from "./projects";
 import TagOrder, { type Rename } from "./TagOrder";
 import { cleanTag, collect, viewTags, type TagChange } from "./tags";
 import type { SaveState } from "./useWorklog";
@@ -26,6 +26,7 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
   const [picked, setPicked] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<string | null>(null); // 고치는 프로젝트 id 또는 "new"
+  const [sorting, setSorting] = useState(false); // 프로젝트 순서를 바꾸는 중
   const tag = picked !== null && shown.includes(picked) ? picked : shown[0];
 
   if (!tag)
@@ -43,7 +44,9 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
   const mine = byAge(open.filter((w) => w.tag === tag));
   const pick = (rows: Rows, group?: string) =>
     rows.map((d) => ({ ...d, whole: d.whole && !group, todos: d.todos.filter((t) => groupOf(t) === group) })).filter((d) => d.whole || d.todos.length);
-  const todoCount = mine.length + left.reduce((n, d) => n + d.todos.length, 0);
+  const stray = own.length ? mine.filter((w) => !groupOf(w)) : []; // 프로젝트를 만들기 전에 적어 둔 것
+  // 프로젝트로 나눈 태그에서는, 캘린더에 적은 프로젝트 없는 할 일은 캘린더에서만 본다
+  const todoCount = mine.length + left.reduce((n, d) => n + d.todos.filter((t) => !own.length || groupOf(t)).length, 0);
   const pages = own.reduce((n, p) => n + p.pages, 0);
 
   const put = (date: string, todo: Todo) => update(date, (d) => ({ ...d, todos: [...d.todos.filter((x) => x.id !== todo.id), todo] }));
@@ -104,27 +107,29 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
       ))}
     </ul>
   );
-  const body = (group?: string, title?: string) => {
-    const items = mine.filter((w) => groupOf(w) === group), finished = pick(done, group);
-    const n = finished.reduce((sum, d) => sum + d.todos.length, 0);
-    return (
+  const waitlist = (items: Want[]) => items.length > 0 && (
+    <ul className="todos">
+      {items.map((w) => (
+        <li key={w.id} className="row">
+          <label><input id={`tagged-${w.id}`} type="checkbox" checked={false} onChange={() => finish(w)} /><span>{w.text}</span></label>
+          <button className="text" aria-label={`${w.text} 삭제`} onClick={() => remove(w)}>삭제</button>
+        </li>
+      ))}
+    </ul>
+  );
+  const finishedFold = (group?: string) => {
+    const rows = pick(done, group), n = rows.reduce((sum, d) => sum + d.todos.length, 0);
+    const title = own.length && !group ? "프로젝트 없이 한 일" : "한 일";
+    return rows.length > 0 && <Fold id={group ?? `${mode.key}:${tag}`} title={n ? `${title} ${n}개` : title}>{list(rows)}</Fold>;
+  };
+  const body = (group?: string, title?: string) => (
       <>
-        {items.length > 0 && (
-          <ul className="todos">
-            {items.map((w) => (
-              <li key={w.id} className="row">
-                <label><input id={`tagged-${w.id}`} type="checkbox" checked={false} onChange={() => finish(w)} /><span>{w.text}</span></label>
-                <button className="text" aria-label={`${w.text} 삭제`} onClick={() => remove(w)}>삭제</button>
-              </li>
-            ))}
-          </ul>
-        )}
+        {waitlist(mine.filter((w) => groupOf(w) === group))}
         {list(pick(left, group))}
         <Add key={`${tag} ${group}`} label={title ? `${title} ${mode.todo}` : `${tag} ${mode.todo}`} placeholder={title ? "고칠 점이나 할 일" : `${mode.todo} 적기`} onAdd={(text) => add(text, group)} />
-        {finished.length > 0 && <Fold id={group ?? `${mode.key}:${tag}`} title={n ? `한 일 ${n}개` : "한 일"}>{list(finished)}</Fold>}
+        {finishedFold(group)}
       </>
-    );
-  };
+  );
 
   const addProject = mode.key === "work" && (
     <div className="addproject">
@@ -141,14 +146,18 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
         return error;
       }} />}
       <div className="tags" role="group" aria-label={`${mode.tagTab} 고르기`}>
-        {!editing && shown.map((t) => <button key={t} aria-pressed={t === tag} onClick={() => { setPicked(t); setForm(null); }}>{t}</button>)}
+        {!editing && shown.map((t) => <button key={t} aria-pressed={t === tag} onClick={() => { setPicked(t); setForm(null); setSorting(false); }}>{t}</button>)}
         <button className="text" onClick={() => { setPicked(tag); setEditing(!editing); }}>{editing ? "편집 끝내기" : `${mode.tagTab} 편집`}</button>
       </div>
       <h2 aria-live="polite">{tag}</h2>
       {own.length > 0 && <p className="summary">프로젝트 <b>{own.length}개</b> · 총 <b>{pages}페이지</b></p>}
       <p className="summary">{mode.todo} <b>{todoCount}개</b> · 한 일 <b>{count}개</b></p>
       {save === "error" && <p className="notice" role="alert">저장하지 못했어요. <button className="text" onClick={retry}>다시 저장</button></p>}
-      {own.map((p) => (
+      {own.length > 1 && <button className="text sortprojects" onClick={() => { setForm(null); setSorting(!sorting); }}>{sorting ? "순서 바꾸기 끝내기" : "프로젝트 순서 바꾸기"}</button>}
+      {sorting && own.length > 1 ? (
+        <TagOrder tags={own.map((p) => p.id)} noun="프로젝트" label={(id) => own.find((p) => p.id === id)?.name ?? ""}
+          onOrder={async (next) => saveTags({ projects: reorderProjects(own, next) })} />
+      ) : own.map((p) => (
         <section key={p.id} className="project" aria-label={p.name}>
           {form === p.id
             ? <ProjectForm project={p} onSave={(title, n) => saveProject(p, title, n)} onCancel={() => setForm(null)} onRemove={() => removeProject(p)} />
@@ -156,12 +165,10 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
           {body(p.id, p.name)}
         </section>
       ))}
-      {own.length > 0 && addProject}
-      <section>
-        <h3>{own.length ? `프로젝트 밖의 ${mode.todo}` : mode.todo}</h3>
-        {body()}
-      </section>
-      {!own.length && addProject}
+      {!own.length && <section><h3>{mode.todo}</h3>{body()}</section>}
+      {!sorting && addProject}
+      {stray.length > 0 && <section><h3>프로젝트에 넣지 않은 {mode.todo}</h3>{waitlist(stray)}</section>}
+      {own.length > 0 && finishedFold()}
     </div>
   );
 }
