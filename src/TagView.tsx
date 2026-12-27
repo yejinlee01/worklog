@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Notify } from "./App";
 import Check from "./Check";
 import { dday } from "./due";
@@ -29,6 +29,7 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<string | null>(null); // 고치는 프로젝트 id 또는 "new"
   const [adding, setAdding] = useState<string | null>(null); // 할 일을 적고 있는 프로젝트 id
+  const [fixing, setFixing] = useState<string | null>(null); // 글을 고치는 할 일 id
   const [sorting, setSorting] = useState(false); // 프로젝트 순서를 바꾸는 중
   const tag = picked !== null && shown.includes(picked) ? picked : shown[0];
 
@@ -78,6 +79,18 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
     write(true);
     if (list.length > 1) notify(`${mode.todo} ${list.length}개로 나눠 적었어요`, () => write(false));
   };
+  /** 할 일의 글을 고친다. date가 있으면 그날 기록에 있는 것이다. */
+  const rewrite = (id: string, text: string, date?: string) => {
+    if (date) update(date, (d) => ({ ...d, todos: d.todos.map((t) => (t.id === id ? { ...t, text } : t)) }));
+    const want = wants.find((w) => w.id === id); // 체크를 풀어 할 일로 돌아와도 고친 글이 남게 한다
+    if (want) saveTags({ wants: { [id]: { ...want, text } } });
+  };
+  const fixer = (x: { id: string; text: string }, date?: string) => {
+    const close = () => { setFixing(null); refocus(`fix-${x.id}`); };
+    return <Fix text={x.text} onCancel={close} onSave={(text) => { if (text !== x.text) rewrite(x.id, text, date); close(); }} />;
+  };
+  const fixButton = (x: { id: string; text: string }) =>
+    <button id={`fix-${x.id}`} className="text" aria-label={`${x.text} 수정`} onClick={() => setFixing(x.id)}>수정</button>;
   const remove = (w: Want) => {
     saveTags({ wants: { [w.id]: null } });
     notify(`‘${w.text}’ 지웠어요`, () => saveTags({ wants: { [w.id]: w } }));
@@ -104,9 +117,14 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
         <li key={d.date}>
           <button className="wd" onClick={() => onSelect(d.date)}>{d.date.slice(0, 4) !== today.slice(0, 4) && `${d.date.slice(0, 4)}년 `}{name.format(parseDate(d.date))}</button>
           {d.todos.map((t) => (
-            <Check key={t.id} id={`tagged-${t.id}`} checked={t.done} onChange={() => toggle(d.date, t)}>
-              {t.text}{t.due && !t.done && <small>마감 {dday(t.due, today)}</small>}
-            </Check>
+            <div key={t.id} className="row">
+              {fixing === t.id ? fixer(t, d.date) : <>
+                <Check id={`tagged-${t.id}`} checked={t.done} onChange={() => toggle(d.date, t)}>
+                  {t.text}{t.due && !t.done && <small>마감 {dday(t.due, today)}</small>}
+                </Check>
+                {fixButton(t)}
+              </>}
+            </div>
           ))}
           {d.whole && !d.todos.length && <p className="hint">하루 전체에 붙인 {mode.tagTab}</p>}
         </li>
@@ -117,8 +135,11 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
     <ul className="todos">
       {items.map((w) => (
         <li key={w.id} className="row">
-          <Check id={`tagged-${w.id}`} checked={false} onChange={() => finish(w)}>{w.text}</Check>
-          <button className="text" aria-label={`${w.text} 삭제`} onClick={() => remove(w)}>삭제</button>
+          {fixing === w.id ? fixer(w) : <>
+            <Check id={`tagged-${w.id}`} checked={false} onChange={() => finish(w)}>{w.text}</Check>
+            {fixButton(w)}
+            <button className="text" aria-label={`${w.text} 삭제`} onClick={() => remove(w)}>삭제</button>
+          </>}
         </li>
       ))}
     </ul>
@@ -152,7 +173,7 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
         return error;
       }} />}
       <div className="tags" role="group" aria-label={`${mode.tagTab} 고르기`}>
-        {!editing && shown.map((t) => <button key={t} aria-pressed={t === tag} onClick={() => { setPicked(t); setForm(null); setSorting(false); setAdding(null); }}>{t}</button>)}
+        {!editing && shown.map((t) => <button key={t} aria-pressed={t === tag} onClick={() => { setPicked(t); setForm(null); setSorting(false); setAdding(null); setFixing(null); }}>{t}</button>)}
         <button className="text" onClick={() => { setPicked(tag); setEditing(!editing); }}>{editing ? "편집 끝내기" : `${mode.tagTab} 편집`}</button>
       </div>
       <h2 aria-live="polite">{tag}</h2>
@@ -193,6 +214,21 @@ function Add({ label, placeholder, onAdd, onClose }: { label: string; placeholde
       onBlur={() => { if (onClose && !text.trim()) setTimeout(() => { if (form.current && !form.current.contains(document.activeElement)) onClose(); }, 250); }}>
       <LineInput label={`새 ${label}`} placeholder={placeholder} value={text} autoFocus={!!onClose} onChange={setText} onLines={(lines) => { onAdd(lines); setText(""); }} />
       <button className="text">추가</button>
+    </form>
+  );
+}
+
+/** 적어 둔 할 일의 글을 그 자리에서 고친다. Enter로 저장하고 Esc로 그만둔다. */
+function Fix({ text: old, onSave, onCancel }: { text: string; onSave: (text: string) => void; onCancel: () => void }) {
+  const [text, setText] = useState(old);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => form.current?.querySelector("textarea")?.setSelectionRange(old.length, old.length), []); // 글 끝에서 이어 쓴다
+  return (
+    <form className="inline fix" ref={form} onSubmit={(e) => { e.preventDefault(); if (text.trim()) onSave(text.trim().slice(0, 200)); }}
+      onKeyDown={(e) => { if (e.key === "Escape" && !e.nativeEvent.isComposing) onCancel(); }}>
+      <LineInput label="할 일 고치기" placeholder={old} value={text} autoFocus onChange={setText} onLines={(lines) => setText(lines.join(" "))} />
+      <button type="button" className="text" onClick={onCancel}>취소</button>
+      <button className="text">저장</button>
     </form>
   );
 }
