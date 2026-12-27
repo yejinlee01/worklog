@@ -5,6 +5,7 @@ import { parseLine } from "./line";
 import { buildSession, dayTotal, emptyDay, fmtDur, hm, isStale, parseDate, toggleTodo, ymd, type Day, type Days, type Session, type Todo } from "./model";
 import Fold, { refocus } from "./Fold";
 import { useMode } from "./mode";
+import { onPasteLines } from "./paste";
 import Plan from "./Plan";
 import type { Project } from "./projects";
 import { ruleText } from "./repeat";
@@ -203,6 +204,16 @@ function Todos({ date, day, days, today, repeats, hidden, hideTag, tags: all, re
     setTags([]);
     setLiteral(false);
   };
+  /** 붙여 넣은 여러 줄은 날짜로 읽지 않고, 보고 있는 날에 적은 그대로 넣는다. */
+  const addLines = (lines: string[]) => {
+    const list = lines.map((text): Todo => ({ id: crypto.randomUUID(), text, done: false, ...(tags.length > 0 && { tags }) }));
+    const ids = new Set(list.map((t) => t.id));
+    set((old) => [...old, ...list]);
+    notify(`${mode.todo} ${list.length}개로 나눠 적었어요`, () => set((old) => old.filter((t) => !ids.has(t.id))));
+    setText("");
+    setTags([]);
+    setLiteral(false);
+  };
   const note = (t: Todo) => [
     !t.done && t.due && `마감 ${dday(t.due, today)}`,
     tagsOf(t).join(", "),
@@ -241,7 +252,7 @@ function Todos({ date, day, days, today, repeats, hidden, hideTag, tags: all, re
         <h3>{mode.todo}</h3>
         {list(false)}
         <form className="inline" onSubmit={(e) => { e.preventDefault(); add(); }}>
-          <input id="todo-new" aria-label={`새 ${mode.todo}`} placeholder={mode.todoPlaceholder} maxLength={200} enterKeyHint="done" value={text} onChange={(e) => setText(e.target.value)} />
+          <input id="todo-new" aria-label={`새 ${mode.todo}`} placeholder={mode.todoPlaceholder} maxLength={200} enterKeyHint="done" value={text} onChange={(e) => setText(e.target.value)} onPaste={onPasteLines(addLines)} />
           <button className="text">추가</button>
         </form>
         {read && (

@@ -4,6 +4,7 @@ import { dday } from "./due";
 import Fold, { refocus } from "./Fold";
 import { useMode } from "./mode";
 import { parseDate, toggleTodo, type Day, type Days, type Todo } from "./model";
+import { onPasteLines } from "./paste";
 import { byAge, reorderProjects, waiting, type Project, type Want } from "./projects";
 import TagOrder, { type Rename } from "./TagOrder";
 import { cleanTag, collect, viewTags, type TagChange } from "./tags";
@@ -68,9 +69,12 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
     }
     refocus(`tagged-${t.id}`);
   };
-  const add = (text: string, project?: string) => {
-    const id = crypto.randomUUID();
-    saveTags({ wants: { [id]: { id, tag, text, at: Date.now(), ...(project && { project }) } } });
+  const add = (lines: string[], project?: string) => {
+    const now = Date.now();
+    const list = lines.map((text, i): Want => ({ id: crypto.randomUUID(), tag, text, at: now + i, ...(project && { project }) }));
+    const write = (keep: boolean) => saveTags({ wants: Object.fromEntries(list.map((w) => [w.id, keep ? w : null])) });
+    write(true);
+    if (list.length > 1) notify(`${mode.todo} ${list.length}개로 나눠 적었어요`, () => write(false));
   };
   const remove = (w: Want) => {
     saveTags({ wants: { [w.id]: null } });
@@ -126,7 +130,7 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
       <>
         {waitlist(mine.filter((w) => groupOf(w) === group))}
         {list(pick(left, group))}
-        <Add key={`${tag} ${group}`} label={title ? `${title} ${mode.todo}` : `${tag} ${mode.todo}`} placeholder={title ? "고칠 점이나 할 일" : `${mode.todo} 적기`} onAdd={(text) => add(text, group)} />
+        <Add key={`${tag} ${group}`} label={title ? `${title} ${mode.todo}` : `${tag} ${mode.todo}`} placeholder={title ? "고칠 점이나 할 일" : `${mode.todo} 적기`} onAdd={(lines) => add(lines, group)} />
         {finishedFold(group)}
       </>
   );
@@ -173,11 +177,12 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
   );
 }
 
-function Add({ label, placeholder, onAdd }: { label: string; placeholder: string; onAdd: (text: string) => void }) {
+function Add({ label, placeholder, onAdd }: { label: string; placeholder: string; onAdd: (lines: string[]) => void }) {
   const [text, setText] = useState("");
   return (
-    <form className="inline" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onAdd(text.trim()); setText(""); }}>
-      <input aria-label={`새 ${label}`} placeholder={placeholder} maxLength={200} enterKeyHint="done" value={text} onChange={(e) => setText(e.target.value)} />
+    <form className="inline" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onAdd([text.trim()]); setText(""); }}>
+      <input aria-label={`새 ${label}`} placeholder={placeholder} maxLength={200} enterKeyHint="done" value={text} onChange={(e) => setText(e.target.value)}
+        onPaste={onPasteLines((lines) => { onAdd(lines); setText(""); })} />
       <button className="text">추가</button>
     </form>
   );
