@@ -3,8 +3,10 @@ import type { Notify } from "./App";
 import { dday } from "./due";
 import { parseLine } from "./line";
 import { buildSession, dayTotal, emptyDay, fmtDur, hm, isStale, parseDate, toggleTodo, ymd, type Day, type Days, type Session, type Todo } from "./model";
+import Fold, { refocus } from "./Fold";
 import { useMode } from "./mode";
 import Plan from "./Plan";
+import type { Project } from "./projects";
 import { ruleText } from "./repeat";
 import TagPicker from "./TagPicker";
 import type { Rename } from "./TagOrder";
@@ -20,9 +22,9 @@ type Update = (date: string, fn: (d: Day) => Day) => void;
 /** 못 끝낸 할 일을 다음날로 넘기고, 알릴 말과 되돌리기를 돌려준다. */
 type Carry = (date: string) => { text: string; undo: () => void };
 
-export default function DayPanel({ date, days, now, disabled, save, synced, repeats, hidden, hideTag, tags, reorder, rename, carry, update, notify, retry, onClose }: {
+export default function DayPanel({ date, days, now, disabled, save, synced, repeats, hidden, hideTag, tags, reorder, rename, projects, carry, update, notify, retry, onClose }: {
   date: string; days: Days; now: number; disabled: boolean; save: SaveState; repeats: Repeats;
-  hidden: string[]; hideTag: (tag: string, hide: boolean) => Promise<void>; tags: string[]; reorder: (tags: string[]) => Promise<void>; rename: Rename;
+  hidden: string[]; hideTag: (tag: string, hide: boolean) => Promise<void>; tags: string[]; reorder: (tags: string[]) => Promise<void>; rename: Rename; projects: Project[];
   /** 구글 캘린더에 연결돼 있으면 예정이 저절로 들어간다 */
   synced: boolean; carry: Carry; update: Update; notify: Notify; retry: () => void; onClose?: () => void;
 }) {
@@ -39,7 +41,7 @@ export default function DayPanel({ date, days, now, disabled, save, synced, repe
       </div>
       <fieldset disabled={disabled}>
         <Times {...{ date, day, days, now, total, carry, update, notify }} />
-        <Todos {...{ date, day, days, today: ymd(now), repeats, hidden, hideTag, tags, reorder, rename, update, notify }} />
+        <Todos {...{ date, day, days, today: ymd(now), repeats, hidden, hideTag, tags, reorder, rename, projects, update, notify }} />
         {date > ymd(now) && <Plan {...{ date, days, synced, update, notify }} />}
         <OldTags {...{ date, day, update }} />
       </fieldset>
@@ -149,8 +151,8 @@ function TimeForm({ date, days, now, prev, onSave, onCancel, onRemove }: {
 }
 
 /** 할 일과 작업 내용은 같은 목록이다. 체크하면 작업 내용으로 넘어가고, 풀면 할 일로 돌아온다. */
-function Todos({ date, day, days, today, repeats, hidden, hideTag, tags: all, reorder, rename, update, notify }: {
-  date: string; day: Day; days: Days; today: string; repeats: Repeats; hidden: string[]; hideTag: (tag: string, hide: boolean) => Promise<void>; tags: string[]; reorder: (tags: string[]) => Promise<void>; rename: Rename; update: Update; notify: Notify;
+function Todos({ date, day, days, today, repeats, hidden, hideTag, tags: all, reorder, rename, projects, update, notify }: {
+  date: string; day: Day; days: Days; today: string; repeats: Repeats; hidden: string[]; hideTag: (tag: string, hide: boolean) => Promise<void>; tags: string[]; reorder: (tags: string[]) => Promise<void>; rename: Rename; projects: Project[]; update: Update; notify: Notify;
 }) {
   const mode = useMode();
   const [text, setText] = useState("");
@@ -173,6 +175,7 @@ function Todos({ date, day, days, today, repeats, hidden, hideTag, tags: all, re
     },
     onCreate: (tag: string) => { if (hidden.includes(tag)) void hide(tag, false); }, // 지운 이름으로 다시 만들면 되살린다
   };
+  const doneCount = day.todos.filter((t) => t.done).length;
   const set = (fn: (t: Todo[]) => Todo[]) => update(date, (d) => ({ ...d, todos: fn(d.todos) }));
   const remove = (t: Todo) => {
     const i = day.todos.indexOf(t);
@@ -181,7 +184,7 @@ function Todos({ date, day, days, today, repeats, hidden, hideTag, tags: all, re
   };
   const toggle = (t: Todo) => {
     update(date, (d) => toggleTodo(d, t.id));
-    requestAnimationFrame(() => document.getElementById(`todo-${t.id}`)?.focus({ preventScroll: true }));
+    refocus(`todo-${t.id}`);
   };
   const add = () => {
     const v = literal ? { text: text.trim(), tags: [] } : line;
@@ -203,6 +206,7 @@ function Todos({ date, day, days, today, repeats, hidden, hideTag, tags: all, re
   const note = (t: Todo) => [
     !t.done && t.due && `마감 ${dday(t.due, today)}`,
     tagsOf(t).join(", "),
+    projects.find((p) => p.id === t.project)?.name,
     !t.done && repeats.ruleOf(t) && ruleText(repeats.ruleOf(t)!.on),
     !t.done && t.carried && `${Number(t.carried.slice(5, 7))}월 ${Number(t.carried.slice(8))}일에서 넘어왔어요`,
   ].filter(Boolean).join(" · ");
@@ -252,8 +256,9 @@ function Todos({ date, day, days, today, repeats, hidden, hideTag, tags: all, re
         {text.trim() && <TagPicker id="tag-new" label={`새 ${mode.todo} ${mode.tagTab}`} {...picker} value={tags} onChange={setTags} />}
       </section>
       <section className="work">
-        <h3>{mode.note}</h3>
-        {day.todos.some((t) => t.done) ? list(true) : <p className="hint">{mode.noteEmpty}</p>}
+        <Fold id={`day:${mode.key}`} start title={<h3>{mode.note}{doneCount > 0 && <b>{doneCount}개</b>}</h3>}>
+          {doneCount ? list(true) : <p className="hint">{mode.noteEmpty}</p>}
+        </Fold>
       </section>
     </>
   );

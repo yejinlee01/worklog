@@ -62,7 +62,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
   const [mode, setMode] = useState<Mode>(() => {
     try { return localStorage.getItem("worklog.mode") === "workout" ? WORKOUT : WORK; } catch { return WORK; }
   });
-  const { days, status, save, kind, update, retry, hidden, hideTag, order, orderTags, names, renameTag, goal, saveGoal, settingsFailed } = books[mode.key];
+  const { days, status, save, kind, update, retry, hidden, hideTag, order, orderTags, names, renameTag, projects, wants, saveTags, goal, saveGoal, settingsFailed } = books[mode.key];
   const [now, setNow] = useNow();
   const isWide = useWide();
   const friends = useFriendships(social);
@@ -237,7 +237,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
   };
   const panel = (
     <DayPanel key={mode.key + selected} date={selected} days={filled} now={now} disabled={!ready} save={save} synced={!!link?.on}
-      repeats={repeats[mode.key]} hidden={hidden} hideTag={hideTag} tags={tags} reorder={reorder} rename={rename} carry={carry} update={repeats[mode.key].update} notify={notify} retry={retry} onClose={isWide ? undefined : close} />
+      repeats={repeats[mode.key]} hidden={hidden} hideTag={hideTag} tags={tags} reorder={reorder} rename={rename} projects={projects} carry={carry} update={repeats[mode.key].update} notify={notify} retry={retry} onClose={isWide ? undefined : close} />
   );
 
   return (
@@ -288,7 +288,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
           {view === "calendar" && ready && <Goal key={mode.key} days={days} now={now} today={today} goal={goal} onSave={saveGoal} />}
           </div>}
 
-          {view === "visitors" ? <Visitors now={now} load={loadVisits!} /> : view === "friends" ? <Friends social={social!} friends={friends} now={now} notify={notify} /> : view === "tags" ? ready && <TagView key={mode.key} days={days} order={order} reorder={reorder} rename={rename} today={today} save={save} onSelect={show} update={update} notify={notify} retry={retry} /> : view === "analysis" ? ready && <Analysis key={mode.key + month} month={month} days={days} now={now} /> : <div className="span-view"
+          {view === "visitors" ? <Visitors now={now} load={loadVisits!} /> : view === "friends" ? <Friends social={social!} friends={friends} now={now} notify={notify} /> : view === "tags" ? ready && <TagView key={mode.key} days={days} tags={tags} projects={projects} wants={wants} saveTags={saveTags} doneOn={working ? open.date : today} order={order} reorder={reorder} rename={rename} today={today} save={save} onSelect={show} update={update} notify={notify} retry={retry} /> : view === "analysis" ? ready && <Analysis key={mode.key + month} month={month} days={days} now={now} /> : <div className="span-view"
             onTouchStart={(e) => { touch.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
             onTouchEnd={(e) => {
               if (!touch.current) return;

@@ -206,6 +206,17 @@ header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-
 .tagview { margin-top: 24px; }
 .tagview h2 { margin-top: 32px; }
 .tagview section { margin-top: 32px; }
+.tagview .summary + .summary { margin-top: 0; }
+.tagview details { margin-top: 8px; }
+.tagview summary { color: var(--soft); min-height: 44px; }
+.project h3 { margin: 0 -8px 0 0; }
+.project h3 > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.project h3 b { margin-left: 8px; white-space: nowrap; }
+.project h3 .text { font-weight: 400; }
+.projectform { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 16px 8px; }
+.projectform label { font-size: 14px; color: var(--soft); }
+.projectform input { font-size: 16px; color: var(--ink); margin-top: 4px; }
+.addproject { margin-top: 32px; }
 .collected li + li { border-top: 1px solid var(--line); }
 .collected li { padding: 4px 0; }
 .collected .wd { padding: 0; }
@@ -270,6 +281,8 @@ th { color: var(--soft); font-size: 14px; }
 .friends > section { margin-top: 40px; }
 .friends > h2 { margin-top: 24px; }
 .hint { color: var(--soft); font-size: 14px; margin-top: 4px; }
+summary h3 { margin: 0; }
+summary h3 b { margin-left: 8px; }
 .friends h3 .text { margin-right: -8px; }
 .friend { padding: 16px 0; border-bottom: 1px solid var(--line); }
 .friend .who { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-weight: 600; margin-right: -8px; }

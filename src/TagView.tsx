@@ -1,41 +1,94 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import type { Notify } from "./App";
 import { dday } from "./due";
+import Fold, { refocus } from "./Fold";
 import { useMode } from "./mode";
 import { parseDate, toggleTodo, type Day, type Days, type Todo } from "./model";
+import { byAge, waiting, type Project, type Want } from "./projects";
 import TagOrder, { type Rename } from "./TagOrder";
-import { cleanTag, collect, usedTags } from "./tags";
+import { cleanTag, collect, viewTags, type TagChange } from "./tags";
 import type { SaveState } from "./useWorklog";
 
 const name = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "short" });
+type Rows = ReturnType<typeof collect>["done"];
 
-/** 태그 하나를 골라 그동안 한 일을 날짜별로 모아 보고, 바로 체크한다. */
-export default function TagView({ days, order, reorder, rename, today, save, onSelect, update, notify, retry }: {
-  days: Days; order: string[]; reorder: (tags: string[]) => Promise<void>; rename: Rename; today: string; save: SaveState; onSelect: (date: string) => void;
+/** 태그마다 할 일을 적어 두고 체크한다. 체크한 것은 그날의 한 일이 된다. 작업 태그는 프로젝트로 나눌 수 있다. */
+export default function TagView({ days, tags, projects, wants, saveTags, doneOn, order, reorder, rename, today, save, onSelect, update, notify, retry }: {
+  days: Days; tags: string[]; projects: Project[]; wants: Want[]; saveTags: (change: TagChange) => void;
+  /** 체크한 일을 적을 날. 자정을 넘겨 작업 중이면 출근한 날이다. */
+  doneOn: string;
+  order: string[]; reorder: (tags: string[]) => Promise<void>; rename: Rename; today: string; save: SaveState; onSelect: (date: string) => void;
   update: (date: string, fn: (d: Day) => Day) => void; notify: Notify; retry: () => void;
 }) {
   const mode = useMode();
-  const used = usedTags(days, order);
+  const open = waiting(wants, days);
+  const shown = viewTags(days, order, [...projects, ...open], tags);
   const [picked, setPicked] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const tag = picked !== null && used.includes(picked) ? picked : used[0];
+  const [form, setForm] = useState<string | null>(null); // 고치는 프로젝트 id 또는 "new"
+  const tag = picked !== null && shown.includes(picked) ? picked : shown[0];
 
   if (!tag)
     return (
       <div className="empty">
-        <h2>아직 붙인 {mode.tagName} 없어요</h2>
-        <p>{mode.todo}이나 {mode.note} 옆의 ‘{mode.tagTab}’를 눌러 붙이면 이곳에서 모아 볼 수 있어요.</p>
+        <h2>고를 {mode.tagName} 없어요</h2>
+        <p>캘린더에서 {mode.todo}을 적을 때 {mode.tagTab}를 만들면 이곳에서 모아 볼 수 있어요.</p>
       </div>
     );
 
+  const own = byAge(projects.filter((p) => p.tag === tag));
+  const ids = new Set(own.map((p) => p.id));
+  const groupOf = (x: { project?: string }) => (x.project && ids.has(x.project) ? x.project : undefined);
   const { done, left, count } = collect(days, tag);
-  const toggle = (date: string, t: Todo) => {
-    const flip = () => update(date, (d) => toggleTodo(d, t.id));
-    flip();
-    notify(t.done ? `‘${t.text}’ ${mode.todo}로 되돌렸어요` : `‘${t.text}’ 끝냈어요`, flip);
-    requestAnimationFrame(() => document.getElementById(`tagged-${t.id}`)?.focus({ preventScroll: true }));
+  const mine = byAge(open.filter((w) => w.tag === tag));
+  const pick = (rows: Rows, group?: string) =>
+    rows.map((d) => ({ ...d, whole: d.whole && !group, todos: d.todos.filter((t) => groupOf(t) === group) })).filter((d) => d.whole || d.todos.length);
+  const todoCount = mine.length + left.reduce((n, d) => n + d.todos.length, 0);
+  const pages = own.reduce((n, p) => n + p.pages, 0);
+
+  const put = (date: string, todo: Todo) => update(date, (d) => ({ ...d, todos: [...d.todos.filter((x) => x.id !== todo.id), todo] }));
+  const drop = (date: string, id: string) => update(date, (d) => ({ ...d, todos: d.todos.filter((x) => x.id !== id) }));
+  const finish = (w: Want) => {
+    put(doneOn, { id: w.id, text: w.text, done: true, tags: [tag], ...(w.project && { project: w.project }) });
+    notify(`‘${w.text}’ 끝냈어요. ${mode.note}에 넣었어요`, () => drop(doneOn, w.id));
+    refocus(`tagged-${w.id}`);
   };
-  const list = (rows: typeof done) => (
+  const toggle = (date: string, t: Todo) => {
+    // 날짜 없이 적었던 것은 그날 기록에서 빼면 다시 할 일로 돌아온다
+    if (t.done && wants.some((w) => w.id === t.id)) {
+      drop(date, t.id);
+      notify(`‘${t.text}’ ${mode.todo}로 되돌렸어요`, () => put(date, t));
+    } else {
+      const flip = () => update(date, (d) => toggleTodo(d, t.id));
+      flip();
+      notify(t.done ? `‘${t.text}’ ${mode.todo}로 되돌렸어요` : `‘${t.text}’ 끝냈어요`, flip);
+    }
+    refocus(`tagged-${t.id}`);
+  };
+  const add = (text: string, project?: string) => {
+    const id = crypto.randomUUID();
+    saveTags({ wants: { [id]: { id, tag, text, at: Date.now(), ...(project && { project }) } } });
+  };
+  const remove = (w: Want) => {
+    saveTags({ wants: { [w.id]: null } });
+    notify(`‘${w.text}’ 지웠어요`, () => saveTags({ wants: { [w.id]: w } }));
+  };
+  const saveProject = (old: Project | null, title: string, pages: number) => {
+    const p: Project = { id: old?.id ?? crypto.randomUUID(), tag, name: title, pages, at: old?.at ?? Date.now() };
+    saveTags({ projects: { [p.id]: p } });
+    setForm(null);
+  };
+  const removeProject = (p: Project) => {
+    const gone = mine.filter((w) => w.project === p.id);
+    const write = (keep: boolean) => saveTags({
+      projects: { [p.id]: keep ? p : null }, ...(gone.length > 0 && { wants: Object.fromEntries(gone.map((w) => [w.id, keep ? w : null])) }),
+    });
+    write(false);
+    setForm(null);
+    notify(`‘${p.name}’${gone.length ? `과(와) 남은 ${mode.todo} ${gone.length}개를` : "을(를)"} 지웠어요. 한 일은 남아요`, () => write(true));
+  };
+
+  const list = (rows: Rows) => rows.length > 0 && (
     <ul className="collected todos">
       {rows.map((d) => (
         <li key={d.date}>
@@ -51,22 +104,91 @@ export default function TagView({ days, order, reorder, rename, today, save, onS
       ))}
     </ul>
   );
+  const body = (group?: string, title?: string) => {
+    const items = mine.filter((w) => groupOf(w) === group), finished = pick(done, group);
+    const n = finished.reduce((sum, d) => sum + d.todos.length, 0);
+    return (
+      <>
+        {items.length > 0 && (
+          <ul className="todos">
+            {items.map((w) => (
+              <li key={w.id} className="row">
+                <label><input id={`tagged-${w.id}`} type="checkbox" checked={false} onChange={() => finish(w)} /><span>{w.text}</span></label>
+                <button className="text" aria-label={`${w.text} 삭제`} onClick={() => remove(w)}>삭제</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {list(pick(left, group))}
+        <Add key={`${tag} ${group}`} label={title ? `${title} ${mode.todo}` : `${tag} ${mode.todo}`} placeholder={title ? "고칠 점이나 할 일" : `${mode.todo} 적기`} onAdd={(text) => add(text, group)} />
+        {finished.length > 0 && <Fold id={group ?? `${mode.key}:${tag}`} title={n ? `한 일 ${n}개` : "한 일"}>{list(finished)}</Fold>}
+      </>
+    );
+  };
+
+  const addProject = mode.key === "work" && (
+    <div className="addproject">
+      {form === "new" ? <ProjectForm project={null} onSave={(title, n) => saveProject(null, title, n)} onCancel={() => setForm(null)} />
+        : <button className="add" onClick={() => setForm("new")}>프로젝트 추가</button>}
+    </div>
+  );
+
   return (
     <div className="tagview">
-      {editing && <TagOrder tags={used} onOrder={reorder} onRename={(from, to) => {
+      {editing && <TagOrder tags={shown} onOrder={reorder} onRename={(from, to) => {
         const error = rename(from, to);
         if (!error && from === tag) setPicked(cleanTag(to));
         return error;
       }} />}
       <div className="tags" role="group" aria-label={`${mode.tagTab} 고르기`}>
-        {!editing && used.map((t) => <button key={t} aria-pressed={t === tag} onClick={() => setPicked(t)}>{t}</button>)}
+        {!editing && shown.map((t) => <button key={t} aria-pressed={t === tag} onClick={() => { setPicked(t); setForm(null); }}>{t}</button>)}
         <button className="text" onClick={() => { setPicked(tag); setEditing(!editing); }}>{editing ? "편집 끝내기" : `${mode.tagTab} 편집`}</button>
       </div>
       <h2 aria-live="polite">{tag}</h2>
-      <p className="summary">{done.length ? <>{count > 0 && <>한 일 <b>{count}개</b> · </>}<b>{done.length}일</b></> : "아직 끝낸 일이 없어요"}</p>
+      {own.length > 0 && <p className="summary">프로젝트 <b>{own.length}개</b> · 총 <b>{pages}페이지</b></p>}
+      <p className="summary">{mode.todo} <b>{todoCount}개</b> · 한 일 <b>{count}개</b></p>
       {save === "error" && <p className="notice" role="alert">저장하지 못했어요. <button className="text" onClick={retry}>다시 저장</button></p>}
-      {left.length > 0 && <section><h3>남은 {mode.todo}</h3>{list(left)}</section>}
-      {done.length > 0 && <section><h3>한 일</h3>{list(done)}</section>}
+      {own.map((p) => (
+        <section key={p.id} className="project" aria-label={p.name}>
+          {form === p.id
+            ? <ProjectForm project={p} onSave={(title, n) => saveProject(p, title, n)} onCancel={() => setForm(null)} onRemove={() => removeProject(p)} />
+            : <h3><span>{p.name}{p.pages > 0 && <b>{p.pages}페이지</b>}</span><button className="text" aria-label={`${p.name} 수정`} onClick={() => setForm(p.id)}>수정</button></h3>}
+          {body(p.id, p.name)}
+        </section>
+      ))}
+      {own.length > 0 && addProject}
+      <section>
+        <h3>{own.length ? `프로젝트 밖의 ${mode.todo}` : mode.todo}</h3>
+        {body()}
+      </section>
+      {!own.length && addProject}
     </div>
+  );
+}
+
+function Add({ label, placeholder, onAdd }: { label: string; placeholder: string; onAdd: (text: string) => void }) {
+  const [text, setText] = useState("");
+  return (
+    <form className="inline" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onAdd(text.trim()); setText(""); }}>
+      <input aria-label={`새 ${label}`} placeholder={placeholder} maxLength={200} enterKeyHint="done" value={text} onChange={(e) => setText(e.target.value)} />
+      <button className="text">추가</button>
+    </form>
+  );
+}
+
+function ProjectForm({ project, onSave, onCancel, onRemove }: { project: Project | null; onSave: (name: string, pages: number) => void; onCancel: () => void; onRemove?: () => void }) {
+  const [title, setTitle] = useState(project?.name ?? "");
+  const [pages, setPages] = useState(project?.pages ? String(project.pages) : "");
+  const submit = (e: FormEvent) => { e.preventDefault(); if (title.trim()) onSave(title.trim(), Math.min(999, Math.max(0, Math.round(Number(pages) || 0)))); };
+  return (
+    <form className="projectform" onSubmit={submit}>
+      <label>프로젝트 이름<input autoFocus required maxLength={40} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+      <label>페이지 수<input type="number" inputMode="numeric" min="0" max="999" value={pages} onChange={(e) => setPages(e.target.value)} /></label>
+      <div className="actions">
+        {onRemove && <button type="button" className="text danger" onClick={onRemove}>삭제</button>}
+        <button type="button" className="text" onClick={onCancel}>취소</button>
+        <button className="solid">저장</button>
+      </div>
+    </form>
   );
 }

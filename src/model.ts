@@ -19,6 +19,8 @@ export type Todo = {
   due?: string;
   /** 반복 규칙이 만든 것이면 그 규칙의 id */
   rule?: string;
+  /** 태그 안에서 나눈 프로젝트의 id */
+  project?: string;
 };
 export type Day = {
   date: string; // 출근한 날짜, YYYY-MM-DD (현지 시간)

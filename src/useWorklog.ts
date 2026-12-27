@@ -97,9 +97,11 @@ export function useWorklog(openStore: OpenStore, mode: Mode["key"]) {
   };
 
   const [settingsFailed, setSettingsFailed] = useState(0);
+  /** 프로젝트와 날짜 없는 할 일을 바꾼다. */
+  const saveTags = useCallback((change: TagChange) => { store.current?.changeTags(change).catch(() => setSettingsFailed((n) => n + 1)); }, []);
   const saveGoal = useCallback((hours: number) => { store.current?.setGoal(hours).catch(() => setSettingsFailed((n) => n + 1)); }, []);
   const saveRule = useCallback((id: string, rule: Rule | null) => { store.current?.setRule(id, rule).catch(() => setSettingsFailed((n) => n + 1)); }, []);
 
-  return { days, status, save, kind, update, retry, hideTag, orderTags, renameTag, saveGoal, saveRule, settingsFailed,
-    hidden: settings.hidden, order: settings.order, names: settings.names, goal: settings.goal, rules: settings.rules, fresh: settings.fresh && server && status === "ready" };
+  return { days, status, save, kind, update, retry, hideTag, orderTags, renameTag, saveTags, saveGoal, saveRule, settingsFailed,
+    hidden: settings.hidden, order: settings.order, names: settings.names, goal: settings.goal, rules: settings.rules, projects: settings.projects, wants: settings.wants, fresh: settings.fresh && server && status === "ready" };
 }

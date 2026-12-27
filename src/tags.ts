@@ -1,5 +1,6 @@
 import type { Mode } from "./mode";
 import type { Day, Days, Todo } from "./model";
+import type { Patch, Project, Want } from "./projects";
 import type { Rule } from "./repeat";
 
 /** 태그는 할 일마다 붙는다. day.tags는 하루 전체에 태그를 달던 예전 기록이라 읽기만 한다. */
@@ -27,12 +28,12 @@ export const allTags = (days: Days, mode: Pick<Mode, "tags">, hidden: string[] =
 export type Names = Record<string, string>;
 export const baseTags = (mode: Mode, names: Names) => mode.tags.map((t) => names[t] ?? t);
 
-/** 이름을 바꿀 때 달라지는 설정. 달라진 것만 담는다. */
-export type TagChange = { hidden?: string[]; order?: string[]; names?: Names; rules?: Rule[] };
+/** 태그에 딸린 설정에서 달라진 것만 담는다. */
+export type TagChange = { hidden?: string[]; order?: string[]; names?: Names; rules?: Rule[]; projects?: Patch<Project>; wants?: Patch<Want> };
 const swap = (tags: string[], from: string, to: string) => [...new Set(tags.map((t) => (t === from ? to : t)))];
 
 /** 태그 이름을 기록, 반복, 순서에서 모두 바꾼다. next를 저장하면 바뀌고 prev를 저장하면 되돌아간다. */
-export const planRename = (days: Days, mode: Mode, s: { hidden: string[]; order: string[]; names: Names; rules: Rule[] }, from: string, to: string) => {
+export const planRename = (days: Days, mode: Mode, s: { hidden: string[]; order: string[]; names: Names; rules: Rule[]; projects: Project[]; wants: Want[] }, from: string, to: string) => {
   const base = mode.tags.filter((t) => (s.names[t] ?? t) === from);
   const rules = s.rules.filter((r) => r.tags.includes(from));
   const prev: TagChange = {}, next: TagChange = {};
@@ -40,6 +41,13 @@ export const planRename = (days: Days, mode: Mode, s: { hidden: string[]; order:
   if (s.order.includes(from)) { prev.order = s.order; next.order = swap(s.order, from, to); }
   if (base.length) { prev.names = Object.fromEntries(base.map((t) => [t, from])); next.names = Object.fromEntries(base.map((t) => [t, to])); }
   if (rules.length) { prev.rules = rules; next.rules = rules.map((r) => ({ ...r, tags: swap(r.tags, from, to) })); }
+  const move = <T extends { id: string; tag: string }>(list: T[]) => {
+    const own = list.filter((x) => x.tag === from);
+    return own.length ? { prev: Object.fromEntries(own.map((x) => [x.id, x])), next: Object.fromEntries(own.map((x) => [x.id, { ...x, tag: to }])) } : null;
+  };
+  const projects = move(s.projects), wants = move(s.wants);
+  if (projects) { prev.projects = projects.prev; next.projects = projects.next; }
+  if (wants) { prev.wants = wants.prev; next.wants = wants.next; }
   const old = sorted(days).filter((d) => d.tags.includes(from) || d.todos.some((t) => tagsOf(t).includes(from)));
   return {
     prev, next, dates: old.map((d) => d.date),
@@ -67,6 +75,10 @@ export const usedTags = (days: Days, order: string[] = []) => {
   for (const d of sorted(days)) for (const t of [...d.tags, ...d.todos.flatMap(tagsOf)]) n.set(t, (n.get(t) ?? 0) + 1);
   return arrange([...n].sort((a, b) => b[1] - a[1]).map(([t]) => t), order);
 };
+
+/** 태그 화면에서 고르는 태그: 쓴 것, 할 일을 적어 둔 것, 아직 안 쓴 것 차례 */
+export const viewTags = (days: Days, order: string[], own: { tag: string }[], all: string[]) =>
+  arrange([...new Set([...usedTags(days), ...own.map((x) => x.tag), ...all])], order);
 
 /** 한 태그로 한 일을 최근 날짜부터, 남은 할 일을 이른 날짜부터 모은다. */
 export const collect = (days: Days, tag: string) => {

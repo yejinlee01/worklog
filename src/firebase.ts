@@ -8,6 +8,7 @@ import { forgetToken, SCOPE, type Calendars, type Link } from "./gcal";
 import type { Mode } from "./mode";
 import { ymd, type Day, type Days } from "./model";
 import { sharedMinutes, type Friendship, type Live, type Profile, type Social } from "./social";
+import type { Patch, Project, Want } from "./projects";
 import type { Rule } from "./repeat";
 import { clean, noSettings, type Store } from "./store";
 import type { Visit } from "./visits";
@@ -34,20 +35,24 @@ export const login = async () => {
 /** 새로고침까지 해서 이전 계정의 기록이 화면에 남지 않게 한다. */
 export const logout = async () => { forgetToken(); await signOut(auth); location.hash = ""; location.reload(); };
 
+const fields = <T>(p: Patch<T>) => Object.fromEntries(Object.entries(p).map(([id, x]) => [id, x ?? deleteField()]));
+
 /** 작업은 days, 운동은 workouts에 따로 둔다. 친구에게 보이는 shares에는 날짜별 시간(분)만 쓴다. */
 export const userStore = (uid: string, mode: Mode["key"]): Store => {
   const path = mode === "work" ? "days" : "workouts";
   const settings = doc(db, "users", uid, "settings", "tags");
   return {
-  // 이 문서의 규칙은 본인만 읽고 쓰게 되어 있다. 지운 태그 말고 태그 순서, 목표, 반복, 캘린더 연결도 함께 둔다.
+  // 이 문서의 규칙은 본인만 읽고 쓰게 되어 있다. 지운 태그 말고 태그 순서, 목표, 반복, 프로젝트, 날짜 없는 할 일, 캘린더 연결도 함께 둔다.
   watchSettings: (cb) => onSnapshot(settings, { includeMetadataChanges: true }, (d) => {
     const v = d.data();
-    cb({ hidden: v?.[mode] ?? [], order: v?.orders?.[mode] ?? [], names: v?.names?.[mode] ?? {}, goal: v?.goals?.[mode] ?? 0, rules: Object.values((v?.rules?.[mode] ?? {}) as Record<string, Rule>), fresh: !d.metadata.fromCache });
+    cb({ hidden: v?.[mode] ?? [], order: v?.orders?.[mode] ?? [], names: v?.names?.[mode] ?? {}, goal: v?.goals?.[mode] ?? 0, rules: Object.values((v?.rules?.[mode] ?? {}) as Record<string, Rule>),
+      projects: Object.values((v?.projects?.[mode] ?? {}) as Record<string, Project>), wants: Object.values((v?.wants?.[mode] ?? {}) as Record<string, Want>), fresh: !d.metadata.fromCache });
   }, () => cb(noSettings)),
   setOrder: (tags) => setDoc(settings, { orders: { [mode]: tags } }, { merge: true }),
-  changeTags: ({ hidden, order, names, rules }) => setDoc(settings, {
+  changeTags: ({ hidden, order, names, rules, projects, wants }) => setDoc(settings, {
     ...(hidden && { [mode]: hidden }), ...(order && { orders: { [mode]: order } }), ...(names && { names: { [mode]: names } }),
     ...(rules && { rules: { [mode]: Object.fromEntries(rules.map((r) => [r.id, r])) } }),
+    ...(projects && { projects: { [mode]: fields(projects) } }), ...(wants && { wants: { [mode]: fields(wants) } }),
   }, { merge: true }),
   setGoal: (hours) => setDoc(settings, { goals: { [mode]: hours } }, { merge: true }),
   setRule: (id, rule) => setDoc(settings, { rules: { [mode]: { [id]: rule ?? deleteField() } } }, { merge: true }),
