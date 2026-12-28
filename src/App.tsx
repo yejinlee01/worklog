@@ -244,6 +244,16 @@ export default function App({ openStore, account, social, calendars, loadVisits 
     <DayPanel key={mode.key + selected} date={selected} days={filled} now={now} disabled={!ready} save={save} synced={!!link?.on}
       repeats={repeats[mode.key]} hidden={hidden} hideTag={hideTag} tags={tags} reorder={reorder} rename={rename} projects={projects} carry={carry} update={repeats[mode.key].update} notify={notify} retry={retry} onClose={isWide ? undefined : close} />
   );
+  const message = (
+    <div className="toast" role="status">
+      {toast && (
+        <div key={toast.id}>
+          {toast.text}
+          {toast.undo && <button onClick={() => { toast.undo!(); setToast(null); }}>실행 취소</button>}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <ModeProvider value={mode}>
@@ -338,17 +348,8 @@ export default function App({ openStore, account, social, calendars, loadVisits 
 
       {sheetOpen && <Sheet label="하루 기록" onClose={close}>{panel}</Sheet>}
 
-      {mini.win && ready && createPortal(
-        <Mini key={mode.key} days={filled} date={doneOn} tags={tags} projects={projects} wants={wants} update={update} updateDay={repeats[mode.key].update} saveTags={saveTags} />, mini.win.document.body)}
-
-      <div className="toast" role="status">
-        {toast && (
-          <div key={toast.id}>
-            {toast.text}
-            {toast.undo && <button onClick={() => { toast.undo!(); setToast(null); }}>실행 취소</button>}
-          </div>
-        )}
-      </div>
+      {message}
+      {mini.win && ready && createPortal(<><Mini key={mode.key} win={mini.win} days={filled} date={doneOn} tags={tags} projects={projects} wants={wants} update={repeats[mode.key].update} saveTags={saveTags} notify={notify} />{message}</>, mini.win.document.body)}
     </ModeProvider>
   );
 }

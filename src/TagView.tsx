@@ -189,14 +189,14 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
 }
 
 /** onClose가 있으면 비운 채로 다른 곳을 누르거나 Enter, Esc를 누를 때 닫힌다. */
-function Add({ label, placeholder, onAdd, onClose }: { label: string; placeholder: string; onClose?: () => void; onAdd: (lines: string[]) => void }) {
+export function Add({ label, placeholder, onAdd, onClose }: { label: string; placeholder: string; onClose?: () => void; onAdd: (lines: string[]) => void }) {
   const [text, setText] = useState("");
   const form = useRef<HTMLFormElement>(null);
   return (
     <form className="inline" ref={form} onSubmit={(e) => { e.preventDefault(); if (text.trim()) onAdd([text.trim().slice(0, 200)]); else onClose?.(); setText(""); }}
       onKeyDown={(e) => { if (e.key === "Escape") onClose?.(); }}
       // 누르던 것이 밀려나지 않게 잠시 뒤에 닫는다. 복사하러 다른 앱에 다녀올 때는 초점이 남아 있어 닫히지 않는다.
-      onBlur={() => { if (onClose && !text.trim()) setTimeout(() => { if (form.current && !form.current.contains(document.activeElement)) onClose(); }, 250); }}>
+      onBlur={() => { if (onClose && !text.trim()) setTimeout(() => { if (form.current && !form.current.contains(form.current.ownerDocument.activeElement)) onClose(); }, 250); }}>
       <LineInput label={`새 ${label}`} placeholder={placeholder} value={text} autoFocus={!!onClose} onChange={setText} onLines={(lines) => { onAdd(lines); setText(""); }} />
       <button className="text">추가</button>
     </form>

@@ -10,7 +10,7 @@ export const miniOpen = () => !!pip?.window;
 export function useMini(mode: string) {
   const [win, setWin] = useState<Window | null>(null);
   const open = useCallback(async () => {
-    const w = await pip!.requestWindow({ width: 320, height: 440 });
+    const w = await pip!.requestWindow({ width: 360, height: 480 });
     document.querySelectorAll<HTMLLinkElement | HTMLStyleElement>('link[rel="stylesheet"], style').forEach((el) => {
       const copy = el.cloneNode(true) as typeof el;
       if ("href" in el && "href" in copy) copy.href = el.href; // 작은 창에는 주소가 없어 전체 주소로 적는다

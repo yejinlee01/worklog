@@ -326,11 +326,38 @@ summary h3 b { margin-left: 8px; }
 .gate small { font-size: 14px; color: var(--soft); }
 .gate [role="alert"] { color: var(--danger); }
 
-/* 다른 창 위에 떠 있는 작은 창. 적는 칸은 늘 아래에 보인다 */
-.mini { height: 100%; display: flex; flex-direction: column; padding: 12px 16px; }
-.mini .tags { flex: none; max-height: 40%; overflow-y: auto; margin: 0 0 8px; }
-.mini .todos { flex: 1; overflow-y: auto; padding-left: 14px; margin-left: -14px; }
-.mini .inline { flex: none; padding-top: 8px; }
+/* 다른 창 위에 떠 있는 작은 창. 책갈피처럼 솟은 탭 아래에 종이 한 장이 있다. 마우스로 쓰는 곳이라 줄을 촘촘히 둔다 */
+.mini { height: 100%; display: flex; flex-direction: column; padding: 8px 8px 0; background: var(--desk); --desk: light-dark(#dcdcdb, #0e0e0f); --tab: light-dark(#ececeb, #2b2b2c); }
+.minitabs { flex: none; display: flex; align-items: flex-end; gap: 4px; padding-right: 20px; overflow-x: auto; scrollbar-width: none; }
+.minitabs button { flex: none; min-height: 36px; padding: 0 12px; border-radius: 12px 12px 0 0; background: var(--tab); color: var(--soft); font-size: 14px; }
+.minitabs [aria-pressed="true"] { min-height: 40px; background: var(--bg); color: var(--ink); font-weight: 600; }
+.minitabs :focus-visible { outline-offset: -4px; }
+.minicard { flex: 1; overflow-y: auto; padding: 12px 16px 16px; border-radius: 0 16px 0 0; background: var(--bg); }
+.minihead { display: flex; align-items: center; gap: 8px; }
+.minihead span { color: var(--soft); }
+.minihead button { margin: 0 -8px 0 auto; width: 36px; min-height: 36px; padding: 0; display: grid; place-items: center; color: var(--soft); border-radius: 8px; }
+.minihead button:hover { background: var(--field); color: var(--ink); }
+.minicard section + section { margin-top: 16px; }
+.minicard h3 { justify-content: flex-start; gap: 8px; margin: 4px 0 0; font-size: 14px; color: var(--soft); }
+.minicard h3::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); }
+[data-dot="0"] { --dot: light-dark(#e0452f, #ff7f69); } [data-dot="1"] { --dot: light-dark(#2f6fd6, #7fb0ff); } [data-dot="2"] { --dot: light-dark(#2f9e5b, #6fd097); }
+[data-dot="3"] { --dot: light-dark(#e09a1c, #f5c063); } [data-dot="4"] { --dot: light-dark(#8a5cc7, #bf9bf0); }
+.minicard .todo { min-height: 36px; }
+.minicard .todo label { width: 36px; min-height: 36px; margin-left: -8px; }
+.minicard .todos [type="checkbox"] { width: 20px; height: 20px; }
+.minicard .todo > button { min-height: 36px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.minicard .todos small { flex: none; }
+.minicard .late { color: var(--danger); }
+.addtask { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 0; color: var(--soft); font-size: 14px; text-align: left; }
+.addtask span { width: 20px; font-size: 20px; line-height: 1; text-align: center; }
+.addtask:hover { color: var(--ink); }
+/* 접어 둔 모습 */
+.bookmark { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; background: var(--bg); }
+.bookmark svg { flex: none; color: var(--pencil); }
+.bookmark b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bookmark span { color: var(--soft); }
+.mini + .toast { inset: auto 16px 12px; }
+.bookmark + .toast { display: none; }
 .punch .minibutton { min-height: 44px; margin-top: 8px; background: none; color: var(--soft); font-size: 16px; font-weight: 400; }
 
 /* PC: 왼쪽 캘린더, 오른쪽 출퇴근과 하루 기록 */
