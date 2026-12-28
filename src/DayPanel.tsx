@@ -229,7 +229,7 @@ function Todos({ date, day, days, today, repeats, hidden, hideTag, tags: all, re
       {day.todos.filter((t) => t.done === done).map((t) => (
         <li key={t.id}>
           <div className="row">
-            <Check id={`todo-${t.id}`} checked={t.done} onChange={() => toggle(t)} open={tagging === t.id} onEdit={() => setTagging(tagging === t.id ? null : t.id)}>{t.text}{note(t) && <small>{note(t)}</small>}</Check>
+            <Check id={`todo-${t.id}`} text={t.text} checked={t.done} onChange={() => toggle(t)} open={tagging === t.id} onEdit={() => setTagging(tagging === t.id ? null : t.id)}>{note(t) && <small>{note(t)}</small>}</Check>
           </div>
           {tagging === t.id && <Fix text={t.text} onCancel={() => close(t)} onRemove={() => { setTagging(null); remove(t); }}
             onSave={(text) => { set((list) => list.map((x) => (x.id === t.id ? { ...x, text } : x))); close(t); }} />}

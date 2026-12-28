@@ -120,8 +120,8 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
           {d.todos.map((t) => (
             <div key={t.id} className="row">
               {fixing === t.id ? fixer(t, d.date) : (
-                <Check id={`tagged-${t.id}`} checked={t.done} onChange={() => toggle(d.date, t)} open={false} onEdit={() => setFixing(t.id)}>
-                  {t.text}{t.due && !t.done && <small>마감 {dday(t.due, today)}</small>}
+                <Check id={`tagged-${t.id}`} text={t.text} checked={t.done} onChange={() => toggle(d.date, t)} open={false} onEdit={() => setFixing(t.id)}>
+                  {t.due && !t.done && <small>마감 {dday(t.due, today)}</small>}
                 </Check>
               )}
             </div>
@@ -136,7 +136,7 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
       {items.map((w) => (
         <li key={w.id} className="row">
           {fixing === w.id ? fixer(w, undefined, () => { setFixing(null); remove(w); })
-            : <Check id={`tagged-${w.id}`} checked={false} onChange={() => finish(w)} open={false} onEdit={() => setFixing(w.id)}>{w.text}</Check>}
+            : <Check id={`tagged-${w.id}`} text={w.text} checked={false} onChange={() => finish(w)} open={false} onEdit={() => setFixing(w.id)} />}
         </li>
       ))}
     </ul>
