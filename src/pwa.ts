@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { miniOpen } from "./useMini";
 
 type PromptEvent = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
 let saved: PromptEvent | null = null;
@@ -24,7 +25,7 @@ export const startPwa = () => {
 
 /** 휴대폰에서는 앱을 껐다 켜도 옛 화면이 그대로 떠오른다. 다시 볼 때 새 버전이 있으면 새로 연다. 적던 글이 있으면 다음으로 미룬다. */
 export const startUpdates = () => document.addEventListener("visibilitychange", async () => {
-  if (document.visibilityState !== "visible") return;
+  if (document.visibilityState !== "visible" || miniOpen()) return;
   const script = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute("src");
   try {
     const res = await fetch("./", { cache: "no-cache" });

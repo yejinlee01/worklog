@@ -5,7 +5,7 @@ const LINGER = 500; // 가로줄이 그어지는 것을 보여 준 뒤 한 일�
 
 /** 체크박스를 눌러야만 체크된다. 체크하면 가로줄이 그어지고 회색이 된다. 글을 누르면 고치는 칸이 열린다. */
 export default function Check({ id, text, checked, onChange, open, onEdit, children }: {
-  id: string; text: string; checked: boolean; onChange: () => void; /** 고치는 칸이 열려 있는지 */ open: boolean; onEdit: () => void; /** 글 아래 작은 설명 */ children?: ReactNode;
+  id: string; text: string; checked: boolean; onChange: () => void; /** 고치는 칸이 열려 있는지 */ open?: boolean; /** 없으면 글을 눌러도 고칠 수 없다 */ onEdit?: () => void; /** 글 아래 작은 설명 */ children?: ReactNode;
 }) {
   const [striking, setStriking] = useState(false);
   const pending = useRef<(() => void) | null>(null), timer = useRef(0);
@@ -30,7 +30,8 @@ export default function Check({ id, text, checked, onChange, open, onEdit, child
   return (
     <div className={`todo${checked || striking ? " done" : ""}${striking ? " striking" : ""}`}>
       <label><input id={id} type="checkbox" checked={checked || striking} onChange={press} aria-labelledby={`${id}-text`} /></label>
-      <button type="button" id={`${id}-text`} title="눌러서 고치기" aria-expanded={open} onClick={onEdit}><span className="what">{text}</span>{children}</button>
+      {onEdit ? <button type="button" id={`${id}-text`} title="눌러서 고치기" aria-expanded={open} onClick={onEdit}><span className="what">{text}</span>{children}</button>
+        : <p id={`${id}-text`}><span className="what">{text}</span>{children}</p>}
     </div>
   );
 }

@@ -2,11 +2,12 @@ import { useRef, useState, type FormEvent } from "react";
 import type { Notify } from "./App";
 import Check from "./Check";
 import { dday } from "./due";
+import { finisher } from "./finish";
 import Fix from "./Fix";
 import Fold, { refocus } from "./Fold";
 import LineInput from "./LineInput";
 import { useMode } from "./mode";
-import { parseDate, toggleTodo, type Day, type Days, type Todo } from "./model";
+import { parseDate, type Day, type Days, type Todo } from "./model";
 import { byAge, reorderProjects, waiting, type Project, type Want } from "./projects";
 import TagOrder, { type Rename } from "./TagOrder";
 import { cleanTag, collect, viewTags, type TagChange } from "./tags";
@@ -54,25 +55,13 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
   const todoCount = mine.length + left.reduce((n, d) => n + d.todos.filter((t) => !own.length || groupOf(t)).length, 0);
   const pages = own.reduce((n, p) => n + p.pages, 0);
 
-  const put = (date: string, todo: Todo) => update(date, (d) => ({ ...d, todos: [...d.todos.filter((x) => x.id !== todo.id), todo] }));
-  const drop = (date: string, id: string) => update(date, (d) => ({ ...d, todos: d.todos.filter((x) => x.id !== id) }));
+  const { finish: complete, toggle: flip } = finisher({ wants, doneOn, update, saveTags });
   const finish = (w: Want) => {
-    put(doneOn, { id: w.id, text: w.text, done: true, tags: [tag], ...(w.project && { project: w.project }) });
-    notify(`‘${w.text}’ 끝냈어요. ${mode.note}에 넣었어요`, () => drop(doneOn, w.id));
+    notify(`‘${w.text}’ 끝냈어요. ${mode.note}에 넣었어요`, complete(w));
     refocus(`tagged-${w.id}`);
   };
   const toggle = (date: string, t: Todo) => {
-    // 날짜 없이 적었던 것은 그날 기록에서 빼면 다시 할 일로 돌아온다
-    const want = wants.find((w) => w.id === t.id);
-    if (t.done && want) {
-      if (want.text !== t.text) saveTags({ wants: { [t.id]: { ...want, text: t.text } } }); // 캘린더에서 고친 글을 이어받는다
-      drop(date, t.id);
-      notify(`‘${t.text}’ ${mode.todo}로 되돌렸어요`, () => put(date, t));
-    } else {
-      const flip = () => update(date, (d) => toggleTodo(d, t.id));
-      flip();
-      notify(t.done ? `‘${t.text}’ ${mode.todo}로 되돌렸어요` : `‘${t.text}’ 끝냈어요`, flip);
-    }
+    notify(t.done ? `‘${t.text}’ ${mode.todo}로 되돌렸어요` : `‘${t.text}’ 끝냈어요`, flip(date, t));
     refocus(`tagged-${t.id}`);
   };
   const add = (lines: string[], project?: string) => {

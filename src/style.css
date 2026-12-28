@@ -235,6 +235,7 @@ header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-
 .fix .save { color: var(--ink); font-weight: 600; }
 .todos .row { padding: 4px 0; }
 .todo { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; min-height: 48px; }
+.todo > p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .todo > button { flex: 1; min-width: 0; min-height: 44px; padding: 0; text-align: left; overflow-wrap: anywhere; }
 /* 끝낸 일: 회색 글씨에 가로줄. 여러 줄이어도 줄마다 그어진다 */
 .what { background: linear-gradient(currentColor, currentColor) 0 52% / 0 1px no-repeat; transition: color .25s; }
@@ -324,6 +325,13 @@ summary h3 b { margin-left: 8px; }
 .gate .install { margin: 0; }
 .gate small { font-size: 14px; color: var(--soft); }
 .gate [role="alert"] { color: var(--danger); }
+
+/* 다른 창 위에 떠 있는 작은 창. 적는 칸은 늘 아래에 보인다 */
+.mini { height: 100%; display: flex; flex-direction: column; padding: 12px 16px; }
+.mini .tags { flex: none; max-height: 40%; overflow-y: auto; margin: 0 0 8px; }
+.mini .todos { flex: 1; overflow-y: auto; padding-left: 14px; margin-left: -14px; }
+.mini .inline { flex: none; padding-top: 8px; }
+.punch .minibutton { min-height: 44px; margin-top: 8px; background: none; color: var(--soft); font-size: 16px; font-weight: 400; }
 
 /* PC: 왼쪽 캘린더, 오른쪽 출퇴근과 하루 기록 */
 @media (min-width: 960px) {

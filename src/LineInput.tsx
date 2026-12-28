@@ -21,7 +21,7 @@ export default function LineInput({ id, label, placeholder, value, autoFocus, on
         if (lines.length > 1) return onLines(lines);
         onChange(text.split(BREAK).join(" ").trim());
         // 한글을 조합하던 중에 누른 Enter는 줄바꿈으로 들어온다
-        if ((e.nativeEvent as InputEvent).inputType === "insertLineBreak") requestAnimationFrame(() => el.form?.requestSubmit());
+        if ((e.nativeEvent as InputEvent).inputType === "insertLineBreak") setTimeout(() => el.form?.requestSubmit());
       }}
       onPaste={(e) => {
         const { selectionStart: a, selectionEnd: b } = e.currentTarget;

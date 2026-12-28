@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import Analysis from "./Analysis";
 import Calendar from "./Calendar";
 import { arriving, leaving, moveTodos, overdue } from "./carry";
@@ -10,6 +11,7 @@ import { dayTotal, findOpen, fmtDur, hm, isStale, monthStats, parseDate, shiftMo
 import { gapDays, lifetime, reachedDays, reachedHours, shiftDate, weekDates, weekOf } from "./habit";
 import Goal from "./Goal";
 import InstallApp from "./Install";
+import Mini from "./Mini";
 import ModeSwitch from "./ModeSwitch";
 import { Grain } from "./Pencil";
 import Sheet from "./Sheet";
@@ -25,6 +27,7 @@ import { ModeProvider, WORK, WORKOUT, type Mode } from "./mode";
 import type { OpenStore } from "./store";
 import { fillDays } from "./repeat";
 import { useRepeats } from "./useRepeats";
+import { useMini } from "./useMini";
 import { useWorklog } from "./useWorklog";
 
 const wide = matchMedia("(min-width: 960px)");
@@ -65,6 +68,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
   const { days, status, save, kind, update, retry, hidden, hideTag, order, orderTags, names, renameTag, projects, wants, saveTags, goal, saveGoal, settingsFailed } = books[mode.key];
   const [now, setNow] = useNow();
   const isWide = useWide();
+  const mini = useMini(mode.key);
   const friends = useFriendships(social);
   usePublish(social, "work", books.work.status === "ready" ? slotOf(books.work.days) : null);
   usePublish(social, "workout", books.workout.status === "ready" ? slotOf(books.workout.days) : null);
@@ -218,7 +222,8 @@ export default function App({ openStore, account, social, calendars, loadVisits 
   const gap = ready ? gapDays(days, today, now) : 0;
   const todayTotal = dayTotal(days[today], now);
   const [gridFrom, gridTo] = weekly ? [week, shiftDate(week, 6)] : [`${month}-01`, shiftDate(`${shiftMonth(month, 1)}-01`, -1)];
-  const visible = [selected];
+  const doneOn = working ? open.date : today; // 자정을 넘겨 작업 중이면 출근한 날에 적는다
+  const visible = [selected, doneOn];
   for (let d = gridFrom; d <= gridTo; d = shiftDate(d, 1)) visible.push(d);
   const filled = fillDays(days, books[mode.key].rules, visible, today);
   const reorder = (shown: string[]) => orderTags(mergeOrder(days, { tags: baseTags(mode, names) }, order, shown)).catch((e) => {
@@ -288,7 +293,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
           {view === "calendar" && ready && <Goal key={mode.key} days={days} now={now} today={today} goal={goal} onSave={saveGoal} />}
           </div>}
 
-          {view === "visitors" ? <Visitors now={now} load={loadVisits!} /> : view === "friends" ? <Friends social={social!} friends={friends} now={now} notify={notify} /> : view === "tags" ? ready && <TagView key={mode.key} days={days} tags={tags} projects={projects} wants={wants} saveTags={saveTags} doneOn={working ? open.date : today} order={order} reorder={reorder} rename={rename} today={today} save={save} onSelect={show} update={update} notify={notify} retry={retry} /> : view === "analysis" ? ready && <Analysis key={mode.key + month} month={month} days={days} now={now} /> : <div className="span-view"
+          {view === "visitors" ? <Visitors now={now} load={loadVisits!} /> : view === "friends" ? <Friends social={social!} friends={friends} now={now} notify={notify} /> : view === "tags" ? ready && <TagView key={mode.key} days={days} tags={tags} projects={projects} wants={wants} saveTags={saveTags} doneOn={doneOn} order={order} reorder={reorder} rename={rename} today={today} save={save} onSelect={show} update={update} notify={notify} retry={retry} /> : view === "analysis" ? ready && <Analysis key={mode.key + month} month={month} days={days} now={now} /> : <div className="span-view"
             onTouchStart={(e) => { touch.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
             onTouchEnd={(e) => {
               if (!touch.current) return;
@@ -323,12 +328,18 @@ export default function App({ openStore, account, social, calendars, loadVisits 
             : <button disabled={!ready} onClick={working ? checkOut : checkIn}>
                 {working ? mode.stop : days[today]?.sessions.length ? mode.again : mode.start}
               </button>}
+          {isWide && mini.supported && ready && (mini.win
+            ? <button className="text minibutton" onClick={mini.close}>작은 창 닫기</button>
+            : <button className="text minibutton" onClick={() => { mini.open().catch(() => notify("작은 창을 띄우지 못했어요")); }}>{mode.todo}을 작은 창으로 띄우기</button>)}
         </section>
 
         {isWide && <aside>{panel}</aside>}
       </div>
 
       {sheetOpen && <Sheet label="하루 기록" onClose={close}>{panel}</Sheet>}
+
+      {mini.win && ready && createPortal(
+        <Mini key={mode.key} days={filled} date={doneOn} tags={tags} projects={projects} wants={wants} update={update} updateDay={repeats[mode.key].update} saveTags={saveTags} />, mini.win.document.body)}
 
       <div className="toast" role="status">
         {toast && (
