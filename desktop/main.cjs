@@ -8,7 +8,7 @@ const HOME = "https://yejinlee01.github.io/worklog/";
 const URL_ = (!app.isPackaged && process.env.WIDGET_URL) || HOME; // 개발할 때만 다른 주소를 쓸 수 있다
 const SCHEME = "worklog-widget";
 const MIN = { width: 280, height: 240 }, BOOKMARK = 72;
-const PAD = 12, MAGNET = 120, TICK = 100; // 종이 둘레의 투명한 여백(style.css의 .mini와 같다), 자석처럼 붙는 거리
+const PAD = 12, MAGNET = 120, TICK = 50; // 종이 둘레의 투명한 여백(style.css의 .mini와 같다), 자석처럼 붙는 거리
 const LOGIN_MS = 10 * 60e3;
 
 let win, tray, start;
@@ -111,11 +111,11 @@ const watch = () => {
   const over = c.x >= b.x && c.x < b.x + b.width && c.y >= b.y && c.y < b.y + b.height;
   if (peeking) {
     ticks = over ? 0 : ticks + 1;
-    if (ticks >= 3) win.webContents.send("hover", "leave"); // 적는 중이면 화면이 접지 않고 버틴다
+    if (ticks >= 2) win.webContents.send("hover", "leave"); // 적는 중이면 화면이 접지 않고 버틴다
   } else {
     if (!over) armed = true; // 방금 접은 자리에 마우스가 그대로 있으면 다시 펼치지 않는다
     ticks = over && armed ? ticks + 1 : 0;
-    if (ticks >= 2) win.webContents.send("hover", "open");
+    if (ticks >= 4) win.webContents.send("hover", "open");
   }
 };
 

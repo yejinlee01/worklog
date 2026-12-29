@@ -407,7 +407,7 @@ summary h3 b { margin-left: 8px; }
 [data-desk] .mini { transform-origin: 100% 34px; transition: transform .42s cubic-bezier(.32, .72, 0, 1), opacity .22s ease-out; }
 [data-desk] .mini[data-side="left"] { transform-origin: 0 34px; }
 [data-desk] .mini[data-away] { opacity: 0; transform: scale(.92); pointer-events: none; }
-[data-desk] .mini[data-away="closing"] { transition: transform .15s cubic-bezier(.4, 0, .6, 1), opacity .13s ease-in; }
+[data-desk] .mini[data-away="closing"] { transition: transform .1s cubic-bezier(.4, 0, .6, 1), opacity .09s ease-in; }
 [data-desk] .bookmark { transition: opacity .14s ease-out; }
 [data-desk] .bookmark[data-away] { opacity: 0; }
 [data-desk] [data-away="blank"] { transition: none; }
