@@ -60,6 +60,7 @@ const slide = (to, done) => {
   clearInterval(glide);
   const from = win.getBounds().x, began = Date.now();
   glide = setInterval(() => {
+    if (win.isDestroyed()) return clearInterval(glide);
     const t = Math.min(1, (Date.now() - began) / 140);
     if (t === 1) { clearInterval(glide); glide = null; }
     place.open = { ...to };
@@ -105,7 +106,7 @@ const peek = () => {
 };
 /** 창을 끄는 곳(제목 줄) 위에서는 화면이 마우스를 놓치므로 여기서 직접 살핀다. */
 const watch = () => {
-  if (!place.folded || !win.isVisible()) return;
+  if (win.isDestroyed() || !place.folded || !win.isVisible()) return; // 끝내는 중일 수 있다
   const c = screen.getCursorScreenPoint(), b = win.getBounds();
   const over = c.x >= b.x && c.x < b.x + b.width && c.y >= b.y && c.y < b.y + b.height;
   if (peeking) {
@@ -195,7 +196,7 @@ const menu = () => Menu.buildFromTemplate([
 ]);
 
 /** 깃허브 페이지는 화면을 10분 동안 저장해 두고 쓰게 한다. 켤 때는 늘 새 화면이 있는지 물어본다. */
-const open = () => win.loadURL(URL_, { extraHeaders: "pragma: no-cache\ncache-control: no-cache" }).catch(() => {});
+const open = async () => { if (!win.isDestroyed()) await win.loadURL(URL_, { extraHeaders: "pragma: no-cache\ncache-control: no-cache" }).catch(() => {}); };
 /** 저장해 둔 화면을 모두 버리고 다시 연다. 로그인과 기록은 그대로 둔다. */
 const renew = async () => {
   await session.defaultSession.clearStorageData({ storages: ["serviceworkers", "cachestorage"] });
@@ -209,7 +210,7 @@ const keepUpdated = () => {
   const { autoUpdater } = require("electron-updater");
   autoUpdater.on("error", () => {}); // 인터넷이 없으면 다음에 다시 찾는다
   autoUpdater.on("update-downloaded", () => {
-    const wait = setInterval(() => { if (win.isFocused() || peeking) return; clearInterval(wait); autoUpdater.quitAndInstall(true, true); }, 5000);
+    const wait = setInterval(() => { if (win.isDestroyed()) return clearInterval(wait); if (win.isFocused() || peeking) return; clearInterval(wait); autoUpdater.quitAndInstall(true, true); }, 5000);
   });
   const look = () => void autoUpdater.checkForUpdates().catch(() => {});
   look();
