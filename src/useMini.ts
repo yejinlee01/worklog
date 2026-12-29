@@ -17,6 +17,7 @@ export function useMini(mode: string) {
       w.document.head.append(copy);
     });
     w.document.documentElement.lang = "ko";
+    w.document.documentElement.dataset.theme = "light"; // PC가 다크 모드여도 흰 종이로 보인다
     w.document.title = document.title;
     w.addEventListener("pagehide", () => setWin(null));
     setWin(w);
