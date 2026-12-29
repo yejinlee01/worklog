@@ -1,5 +1,8 @@
+export type Dock = { near: "left" | "right" | null; side: "left" | "right" | null; landed?: boolean };
 /** Windows 위젯 프로그램(desktop/)이 넣어 주는 창 조작. 브라우저에서는 없다. */
 export type Desk = {
+  /** 설치한 프로그램의 버전. 1.2.0부터 있고, 그때부터 스스로 업데이트한다. */
+  version?: string;
   state(): Promise<{ folded: boolean; side: "left" | "right" }>;
   /** 너비만큼만 남기고 화면 가장자리에 붙인다. 붙은 쪽을 돌려준다. */
   fold(width: number): Promise<"left" | "right">;
@@ -12,6 +15,8 @@ export type Desk = {
   onHover?(cb: (what: "open" | "leave" | "pin") => void): void;
   /** 접은 자리에서 잠깐 펼친다 */
   peek?(): void;
+  /** near: 놓으면 붙을 쪽, side: 붙어 있는 쪽, landed: 방금 붙었다 */
+  onDock?(cb: (dock: Dock) => void): void;
   /** 구글은 앱 안의 로그인을 막으므로 브라우저에서 로그인하고 돌아온다 */
   login(): void;
   onToken(cb: (token: string) => void): void;
@@ -21,3 +26,6 @@ export const desk = (window as { worklogDesk?: Desk }).worklogDesk;
 
 /** 브라우저에서 위젯으로 돌아가는 주소. desktop/main.cjs와 맞춘다. */
 export const widgetLink = (state: string, token: string) => `worklog-widget://login/?${new URLSearchParams({ state, token })}`;
+
+/** 스스로 업데이트하지 못하는 예전 프로그램이 받을 새 설치 파일 */
+export const SETUP = "https://github.com/yejinlee01/worklog/releases/latest/download/worklog-widget-setup.exe";

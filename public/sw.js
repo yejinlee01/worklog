@@ -32,7 +32,8 @@ self.addEventListener("fetch", (e) => {
   if (request.method !== "GET" || !ours(request.url)) return;
   if (request.mode === "navigate" || request.url === self.registration.scope) {
     // 브라우저가 잠시 갖고 있는 옛 화면을 쓰지 않도록 새 버전을 먼저 찾고, 연결이 안 되면 보관해 둔 화면을 연다.
-    e.respondWith(fetch(request, { cache: "no-cache" }).then((r) => { e.waitUntil(put("./", r.clone())); return r; })
+    // 화면을 여는 요청(navigate)은 그대로 넘기면서 설정을 바꿀 수 없어, 주소로 새로 요청한다.
+    e.respondWith(fetch(request.url, { cache: "no-cache" }).then((r) => { e.waitUntil(put("./", r.clone())); return r; })
       .catch(async () => (await caches.match("./")) ?? Response.error()));
     return;
   }

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import type { Notify } from "./App";
 import Check from "./Check";
-import { desk } from "./desk";
+import { desk, SETUP, type Dock } from "./desk";
 import { dday } from "./due";
 import { finisher } from "./finish";
 import Fix from "./Fix";
@@ -40,8 +40,9 @@ export default function Mini({ days, date, tags, projects, wants, notes, colors,
   const [fresh, setFresh] = useState(""); // 방금 만든 메모. 바로 적을 수 있게 한다
   const seen = useRef(new Map<string, number>()); // 처음 보인 차례. 체크해도 자리가 바뀌지 않게 한다
   const [side, setSide] = useState<"left" | "right">("right"); // 위젯 프로그램에서 붙은 가장자리
+  const [dock, setDock] = useState<Dock>({ near: null, side: null });
   const bookmark = useRef<HTMLButtonElement>(null);
-  useEffect(() => { void desk?.state().then((s) => { setSide(s.side); setFolded(s.folded); }); desk?.onSide?.(setSide); }, []);
+  useEffect(() => { void desk?.state().then((s) => { setSide(s.side); setFolded(s.folded); }); desk?.onSide?.(setSide); desk?.onDock?.(setDock); }, []);
   useEffect(() => desk?.onHover?.((what) => {
     if (what === "pin") return setPeek(false);
     if (what === "open") {
@@ -171,7 +172,8 @@ export default function Mini({ days, date, tags, projects, wants, notes, colors,
   if (folded)
     return <button className="bookmark" ref={bookmark} data-paper={paper} data-side={side} {...dragging("slide")} onClick={(e) => { if (!e.detail) unfold(); }} aria-label={memo ? `${name} 펼치기` : `${name} 펼치기, 남은 ${mode.todo} ${all.length - doneCount}개`}>{memo ? <NoteIcon /> : <Tick />}<b>{name}</b>{!memo && <span>+{all.length - doneCount}</span>}</button>;
   return (
-    <div className="mini" data-paper={making ? "white" : paper}>
+    <div className="mini" data-paper={making ? "white" : paper} data-near={dock.near ?? undefined} data-dock={dock.side ?? undefined} data-landed={dock.landed || undefined} data-peek={peek || undefined}>
+      {dock.near && <span className="magnet" aria-hidden="true" />}
       <div className="minibar">
       <div className="minitabs" ref={bar} role="group" aria-label={`오늘과 ${mode.tagTab} 고르기`} onWheel={(e) => { e.currentTarget.scrollLeft += e.deltaY; }}>
         {[TODAY, ...tabs.filter((t) => !shut.includes(t))].map((t) => (
@@ -196,6 +198,7 @@ export default function Mini({ days, date, tags, projects, wants, notes, colors,
           {peek ? <button aria-label="펼쳐 두기" title="펼쳐 두기" onClick={unfold}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" /></svg></button>
           : <button aria-label="접어 두기" title="접어 두기" onClick={fold}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 12h9m-4-4 4 4-4 4M19 5v14" /></svg></button>}
         </div>
+        {desk && !desk.version && <p className="renew">새 위젯 프로그램이 나왔어요. <a href={SETUP} target="_blank" rel="noreferrer">받아서 설치하기</a></p>}
         {menu && <TabMenu key={tab} name={name} paper={paper} onClose={() => setMenu(false)} onPaper={(p: Paper) => saveTags({ colors: { [colorKey]: p === "white" ? null : p } })}
           {...(memo ? {
             onRename: (text) => { if (!text.trim()) return "이름을 적어 주세요"; saveNote({ ...memo, name: text.trim() }); return ""; },

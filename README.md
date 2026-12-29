@@ -16,7 +16,7 @@
 `desktop/`은 배포된 웹앱의 위젯 화면(`src/Mini.tsx`)을 바탕화면에 띄우는 Electron 프로그램이다. 화면은 웹앱에서 가져오므로 웹앱을 배포하면 위젯도 바뀐다.
 
 - 구글이 앱 안의 로그인을 막아서, 브라우저에서 로그인하고 `worklog-widget://` 주소로 돌아온다.
-- `desktop/`을 고치고 `desktop/package.json`의 `version`을 올려 `main`에 올리면, 깃허브 액션이 Windows에서 확인한 뒤 설치 파일을 릴리스에 올린다.
+- `desktop/`을 고치고 `desktop/package.json`의 `version`을 올려 `main`에 올리면, 깃허브 액션이 Windows에서 확인한 뒤 설치 파일을 릴리스에 올린다. 설치된 위젯(1.2.0부터)은 가장 최근 릴리스의 `latest.yml`을 보고 스스로 업데이트한다. 그래서 이 저장소의 릴리스는 위젯에만 쓴다.
 - 확인: `npm run build:preview` 후 `desktop`에서 `npm install`, `node check.mjs`
 
 ## 구글 로그인 (Firebase)

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { desk } from "./desk";
 import { PAPERS, type Paper } from "./projects";
 
 /** 작은 창의 … 메뉴. 종이 색, 이름, 끝낸 일 숨기기, 지우기를 모아 둔다. */
@@ -25,6 +26,7 @@ export default function TabMenu({ name, paper, onPaper, onRename, hiding, onHidi
         {onHiding && <button className="text" onClick={onHiding}>{hiding ? "끝낸 일 보이기" : "끝낸 일 숨기기"}</button>}
         <button className="text" onClick={onClose}>닫기</button>
       </div>
+      {desk?.version && <small>위젯 {desk.version}</small>}
     </div>
   );
 }

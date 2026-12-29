@@ -8,7 +8,7 @@ const HOME = "https://yejinlee01.github.io/worklog/";
 const URL_ = (!app.isPackaged && process.env.WIDGET_URL) || HOME; // 개발할 때만 다른 주소를 쓸 수 있다
 const SCHEME = "worklog-widget";
 const MIN = { width: 280, height: 240 }, BOOKMARK = 72;
-const PAD = 12, MAGNET = 48, TICK = 100; // 종이 둘레의 투명한 여백(style.css의 .mini와 같다), 자석처럼 붙는 거리
+const PAD = 12, MAGNET = 120, TICK = 100; // 종이 둘레의 투명한 여백(style.css의 .mini와 같다), 자석처럼 붙는 거리
 const LOGIN_MS = 10 * 60e3;
 
 let win, tray, start;
@@ -36,20 +36,53 @@ const setBounds = (b) => win.setBounds({ x: Math.round(b.x), y: Math.round(b.y),
 
 /** 종이의 옆이 화면 끝에 닿는 자리 */
 const edge = (a, side, width) => (side === "left" ? a.x - PAD : a.x + a.width - width + PAD);
+/** 자석이 당기는 쪽. 멀면 null */
+const pull = (b) => {
+  const a = screen.getDisplayMatching(b).workArea;
+  const left = b.x + PAD - a.x, right = a.x + a.width - (b.x + b.width - PAD);
+  return Math.min(left, right) >= MAGNET ? null : left < right ? "left" : "right";
+};
+/** 이미 끝에 붙어 있는 쪽 */
+const docked = (b) => {
+  const a = screen.getDisplayMatching(b).workArea;
+  return ["left", "right"].find((s) => Math.abs(b.x - edge(a, s, b.width)) < 2) ?? null;
+};
+let dock = "";
+/** 화면에 알린다. near: 놓으면 붙을 쪽, side: 붙어 있는 쪽, landed: 방금 붙었다 */
+const tell = (next) => {
+  if (JSON.stringify(next) === dock) return;
+  dock = JSON.stringify(next);
+  win.webContents.send("dock", next);
+};
+let glide = null;
+/** 끝까지 짧게 미끄러져 가서 붙는다. */
+const slide = (to, done) => {
+  clearInterval(glide);
+  const from = win.getBounds().x, began = Date.now();
+  glide = setInterval(() => {
+    const t = Math.min(1, (Date.now() - began) / 140);
+    if (t === 1) { clearInterval(glide); glide = null; }
+    place.open = { ...to };
+    setBounds({ ...to, x: from + (to.x - from) * t * t }); // 자석처럼 갈수록 빨라진다
+    place.open = { ...to };
+    if (t === 1) { save(); done(); }
+  }, 12);
+};
+/** 끄는 동안 */
+const dragged = (b) => { clearInterval(glide); glide = null; if (!place.folded || peeking) tell({ near: pull(b), side: null }); };
 /** 끌던 것을 화면 왼쪽이나 오른쪽 끝 가까이에 놓으면 착 붙인다. */
 const snap = () => {
-  if (place.folded && !peeking) return;
+  if (glide || (place.folded && !peeking)) return;
   const b = win.getBounds(), a = screen.getDisplayMatching(b).workArea;
-  const left = b.x + PAD - a.x, right = a.x + a.width - (b.x + b.width - PAD);
-  const side = Math.min(left, right) >= MAGNET ? null : left < right ? "left" : "right";
+  const side = pull(b);
   if (peeking) {
     if (!side) pin(); // 가운데로 끌어냈으면 펼친 채로 둔다
     else { place.side = side; place.y = clamp(b.y, a.y, a.y + a.height - BOOKMARK); win.webContents.send("side", side); }
   }
   if (side) {
     place.open = inside({ ...b, width: place.open.width, height: place.open.height, x: edge(a, side, place.open.width) });
-    setBounds(place.open);
-  }
+    slide(place.open, () => tell({ near: null, side, landed: true }));
+  } else tell({ near: null, side: null });
   save();
 };
 
@@ -68,6 +101,7 @@ const peek = () => {
   const b = win.getBounds(), a = screen.getDisplayMatching(b).workArea;
   place.open = inside({ ...place.open, x: edge(a, place.side, place.open.width), y: place.y });
   setBounds(place.open);
+  tell({ near: null, side: place.side });
 };
 /** 창을 끄는 곳(제목 줄) 위에서는 화면이 마우스를 놓치므로 여기서 직접 살핀다. */
 const watch = () => {
@@ -103,6 +137,7 @@ const unfold = () => {
   place.folded = false;
   place.open = inside(place.open);
   setBounds(place.open);
+  tell({ near: null, side: docked(place.open) });
   save();
 };
 
@@ -125,6 +160,7 @@ const drag = (kind, dx, dy, first) => {
   } else if (kind === "size" && !place.folded) {
     place.open = { ...start, width: clamp(start.width + dx, MIN.width, a.width), height: clamp(start.height + dy, MIN.height, a.height) };
     setBounds(place.open);
+    tell({ near: null, side: docked(place.open) });
   }
   save();
 };
@@ -151,9 +187,34 @@ const menu = () => Menu.buildFromTemplate([
   { label: "늘 다른 창 위에 두기", type: "checkbox", checked: place.top, click: (i) => { place.top = i.checked; win.setAlwaysOnTop(place.top); save(); } },
   { label: "PC를 켤 때 자동으로 띄우기", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin, click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked }) },
   { type: "separator" },
+  { label: "새로고침", click: () => void renew() },
   { label: "로그아웃", click: () => win.webContents.send("logout") },
   { label: "끝내기", click: () => app.quit() },
+  { type: "separator" },
+  { label: `버전 ${app.getVersion()}`, enabled: false },
 ]);
+
+/** 깃허브 페이지는 화면을 10분 동안 저장해 두고 쓰게 한다. 켤 때는 늘 새 화면이 있는지 물어본다. */
+const open = () => win.loadURL(URL_, { extraHeaders: "pragma: no-cache\ncache-control: no-cache" }).catch(() => {});
+/** 저장해 둔 화면을 모두 버리고 다시 연다. 로그인과 기록은 그대로 둔다. */
+const renew = async () => {
+  await session.defaultSession.clearStorageData({ storages: ["serviceworkers", "cachestorage"] });
+  await session.defaultSession.clearCache();
+  await open();
+};
+
+/** 새 설치 파일을 스스로 받아, 위젯을 쓰고 있지 않을 때 설치하고 다시 켠다. */
+const keepUpdated = () => {
+  if (!app.isPackaged) return;
+  const { autoUpdater } = require("electron-updater");
+  autoUpdater.on("error", () => {}); // 인터넷이 없으면 다음에 다시 찾는다
+  autoUpdater.on("update-downloaded", () => {
+    const wait = setInterval(() => { if (win.isFocused() || peeking) return; clearInterval(wait); autoUpdater.quitAndInstall(true, true); }, 5000);
+  });
+  const look = () => void autoUpdater.checkForUpdates().catch(() => {});
+  look();
+  setInterval(look, 3 * 3600e3);
+};
 
 const create = () => {
   load();
@@ -161,17 +222,19 @@ const create = () => {
   win = new BrowserWindow({
     ...place.open, show: false, frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false,
     skipTaskbar: true, alwaysOnTop: place.top, title: app.getName(), icon: path.join(__dirname, "icon.png"),
-    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false },
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, additionalArguments: [`--widget-version=${app.getVersion()}`] },
   });
   win.once("ready-to-show", () => win.show());
   win.on("move", () => { if (!place.folded) place.open = { ...place.open, ...(([x, y]) => ({ x, y }))(win.getPosition()) }; });
+  win.on("will-move", (_e, b) => dragged(b));
   win.on("moved", snap);
   // 작업일지 말고 다른 주소는 위젯 안에서 열지 않는다
   win.webContents.on("will-navigate", (e, to) => { if (!to.startsWith(URL_)) e.preventDefault(); });
   win.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith("https://")) void shell.openExternal(url); return { action: "deny" }; });
+  win.webContents.on("did-finish-load", () => { dock = ""; tell({ near: null, side: place.folded ? null : docked(win.getBounds()) }); });
   // 인터넷 없이 켜졌으면 연결될 때까지 다시 연다
-  win.webContents.on("did-fail-load", (_e, code, _d, _u, main) => { if (main && code !== -3) setTimeout(() => void win.loadURL(URL_).catch(() => {}), 10_000); });
-  void win.loadURL(URL_).catch(() => {});
+  win.webContents.on("did-fail-load", (_e, code, _d, _u, main) => { if (main && code !== -3) setTimeout(() => void open(), 10_000); });
+  void open();
 };
 
 const from = (fn) => (e, ...args) => { if (e.senderFrame?.url.startsWith(URL_)) return fn(...args); };
@@ -190,6 +253,7 @@ else {
     ipcMain.on("login", from(login));
     ipcMain.on("peek", from(peek));
     create();
+    keepUpdated();
     setInterval(watch, TICK);
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "icon.png")).resize({ width: 32, height: 32 }));
     tray.setToolTip(app.getName());

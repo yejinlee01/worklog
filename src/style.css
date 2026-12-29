@@ -397,6 +397,23 @@ summary h3 b { margin-left: 8px; }
 [data-desk] :is(.minibar, .minihead) button { -webkit-app-region: no-drag; }
 [data-desk] .minitabs [aria-pressed="false"] { box-shadow: 0 0 0 1px #0000000f; }
 [data-desk] .minicard { border-radius: 0 16px 16px 16px; box-shadow: 0 4px 12px #0003, 0 0 0 1px #0000000f; }
+/* 자석: 가까이 가면 붙을 쪽에 막대가 나타나고, 붙으면 살짝 눌렸다 펴진 뒤 그쪽 모서리가 화면 끝과 이어진다 */
+.magnet { position: absolute; z-index: 2; top: 52px; bottom: 20px; width: 8px; border-radius: 4px; background: var(--pencil); animation: magnet .5s ease-in-out infinite alternate; }
+[data-near="left"] .magnet { left: 8px; } [data-near="right"] .magnet { right: 8px; }
+@keyframes magnet { from { opacity: .45; } to { opacity: 1; box-shadow: 0 0 12px var(--pencil); } }
+.mini[data-near="left"] { transform: translateX(-6px); } .mini[data-near="right"] { transform: translateX(6px); }
+[data-desk] .mini { transition: transform .12s ease-out; }
+[data-desk] [data-dock="left"] .minicard { border-radius: 0 16px 16px 0; } [data-desk] [data-dock="right"] .minicard { border-radius: 16px 0 0 16px; }
+.mini[data-dock="left"] { transform-origin: left; } .mini[data-dock="right"] { transform-origin: right; }
+.mini[data-landed] { animation: land .32s ease-out; }
+@keyframes land { 0% { transform: none; } 35% { transform: scaleX(.94); } 70% { transform: scaleX(1.01); } 100% { transform: none; } }
+.mini[data-peek] { animation: peek .16s ease-out; }
+@keyframes peek { from { opacity: 0; transform: translateX(24px); } }
+.mini[data-peek][data-dock="left"] { animation-name: peek-left; }
+@keyframes peek-left { from { opacity: 0; transform: translateX(-24px); } }
+@media (prefers-reduced-motion: reduce) { .mini, .magnet { animation: none !important; transition: none !important; } }
+.renew { margin: 4px 0; padding: 8px 12px; border-radius: 12px; background: var(--field); font-size: 14px; }
+.tabmenu small { color: var(--soft); font-size: 14px; }
 .grip-size { position: absolute; right: 12px; bottom: 20px; width: 28px; height: 28px; display: grid; place-items: center; color: var(--soft); cursor: nwse-resize; touch-action: none; }
 [data-desk] .bookmark { position: absolute; top: 12px; right: 0; width: max-content; max-width: 300px; height: 44px; border-radius: 14px 0 0 14px; box-shadow: 0 2px 8px #0003, 0 0 0 1px #0000000f; touch-action: none; }
 [data-desk] .bookmark[data-side="left"] { right: auto; left: 0; border-radius: 0 14px 14px 0; }

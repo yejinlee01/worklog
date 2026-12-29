@@ -26,7 +26,9 @@ export const startPwa = () => {
 /** 휴대폰에서는 앱을 껐다 켜도 옛 화면이 그대로 떠오른다. 다시 볼 때 새 버전이 있으면 새로 연다. 적던 글이 있으면 다음으로 미룬다. */
 export const startUpdates = () => {
   document.addEventListener("visibilitychange", () => void update());
-  if (desk) setInterval(() => void update(), 30 * 60e3); // 위젯은 늘 보이는 채로 있다
+  if (!desk) return;
+  setTimeout(() => void update(), 5000); // 저장해 둔 옛 화면으로 켜졌을 수 있다
+  setInterval(() => void update(), 5 * 60e3); // 위젯은 늘 보이는 채로 있다
 };
 const update = async () => {
   if (document.visibilityState !== "visible") return;

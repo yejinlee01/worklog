@@ -80,16 +80,24 @@ const back = await bounds();
 ok("unfolds to the old place", back.width === 444 && back.height === 560 && back.y === big.y, back);
 ok("keeps todos", (await w.locator(".minihead span").innerText()) === "1 / 2");
 
+let near = null;
 const put = async (x) => { // 끌어다 놓은 것과 같은 일을 한다
   await app.evaluate(({ BrowserWindow }, x) => { const win = BrowserWindow.getAllWindows()[0]; win.setPosition(x, win.getPosition()[1]); }, x);
-  await wait(400);
+  await app.evaluate(({ BrowserWindow }) => { const win = BrowserWindow.getAllWindows()[0]; win.emit("will-move", {}, win.getBounds()); });
+  await wait(200);
+  near = await w.locator(".mini").getAttribute("data-near");
+  if (near) await w.screenshot({ path: join(here, "check-near.png") });
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].emit("moved"); });
-  await wait(400);
+  await wait(600);
   return bounds();
 };
 const { area } = back, rightEdge = area.x + area.width;
 ok("snaps to the left", (await put(area.x + 25)).x === area.x - 12, await bounds());
+ok("shows the pull, then docks", near === "left" && (await w.locator(".mini").getAttribute("data-dock")) === "left" && (await w.locator(".magnet").count()) === 0, near);
+await w.screenshot({ path: join(here, "check-docked.png") });
 ok("stays free in the middle", (await put(area.x + 200)).x === area.x + 200, await bounds());
+ok("no pull in the middle", near === null && (await w.locator(".mini").getAttribute("data-dock")) === null, near);
+ok("snaps from 100px away", (await put(rightEdge - 444 - 90)).x === rightEdge - 444 + 12, await bounds());
 ok("snaps to the right", (await put(rightEdge - 444 - 25)).x === rightEdge - 444 + 12, await bounds());
 await w.getByRole("button", { name: "접어 두기" }).click();
 await wait(800);
