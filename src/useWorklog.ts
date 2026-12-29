@@ -103,5 +103,5 @@ export function useWorklog(openStore: OpenStore, mode: Mode["key"]) {
   const saveRule = useCallback((id: string, rule: Rule | null) => { store.current?.setRule(id, rule).catch(() => setSettingsFailed((n) => n + 1)); }, []);
 
   return { days, status, save, kind, update, retry, hideTag, orderTags, renameTag, saveTags, saveGoal, saveRule, settingsFailed,
-    hidden: settings.hidden, order: settings.order, names: settings.names, goal: settings.goal, rules: settings.rules, projects: settings.projects, wants: settings.wants, fresh: settings.fresh && server && status === "ready" };
+    hidden: settings.hidden, order: settings.order, names: settings.names, goal: settings.goal, rules: settings.rules, projects: settings.projects, wants: settings.wants, notes: settings.notes, colors: settings.colors, fresh: settings.fresh && server && status === "ready" };
 }

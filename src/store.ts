@@ -1,6 +1,6 @@
 import type { Mode } from "./mode";
 import { emptyDay, type Day, type Days } from "./model";
-import { patch, type Project, type Want } from "./projects";
+import { patch, type Colors, type Note, type Project, type Want } from "./projects";
 import type { Rule } from "./repeat";
 import type { Names, TagChange } from "./tags";
 
@@ -17,10 +17,12 @@ export type Settings = {
   projects: Project[];
   /** 태그 화면에서 날짜 없이 적은 할 일 */
   wants: Want[];
+  notes: Note[];
+  colors: Colors;
   /** 서버에서 확인한 내용인지. 기기에 남은 예전 내용이면 false */
   fresh: boolean;
 };
-export const noSettings: Settings = { hidden: [], order: [], names: {}, goal: 0, rules: [], projects: [], wants: [], fresh: false };
+export const noSettings: Settings = { hidden: [], order: [], names: {}, goal: 0, rules: [], projects: [], wants: [], notes: [], colors: {}, fresh: false };
 
 /** 저장소 교체 지점. 정식 버전은 firebase.ts의 userStore를 쓴다. */
 export interface Store {
@@ -49,9 +51,10 @@ const localSettings = (mode: Mode["key"]): Pick<Store, "watchSettings" | "setHid
     watchSettings(cb) { tell = cb; cb(read()); return () => { tell = () => {}; }; },
     setHidden: (tag, on) => change((s) => ({ hidden: [...s.hidden.filter((t) => t !== tag), ...(on ? [tag] : [])] })),
     setOrder: (order) => change(() => ({ order })),
-    changeTags: ({ names, rules, projects, wants, ...lists }) => change((s) => ({
+    changeTags: ({ names, rules, projects, wants, notes, colors, ...lists }) => change((s) => ({
       ...lists, names: { ...s.names, ...names }, rules: s.rules.map((r) => rules?.find((x) => x.id === r.id) ?? r),
-      projects: patch(s.projects, projects), wants: patch(s.wants, wants),
+      projects: patch(s.projects, projects), wants: patch(s.wants, wants), notes: patch(s.notes, notes),
+      colors: Object.fromEntries(Object.entries({ ...s.colors, ...colors }).filter((x): x is [string, string] => x[1] !== null)),
     })),
     setGoal: (goal) => change(() => ({ goal })),
     setRule: (id, rule) => change((s) => ({ rules: [...s.rules.filter((r) => r.id !== id), ...(rule ? [rule] : [])] })),

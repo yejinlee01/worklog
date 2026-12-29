@@ -7,19 +7,23 @@ import { finisher } from "./finish";
 import Fix from "./Fix";
 import { useMode } from "./mode";
 import { toggleTodo, type Day, type Days, type Todo } from "./model";
-import { byAge, waiting, type Project, type Want } from "./projects";
+import NewTab from "./NewTab";
+import NoteText, { NoteIcon } from "./Note";
+import { byAge, tagKey, waiting, type Colors, type Note, type Paper, type Project, type Want } from "./projects";
+import TabMenu from "./TabMenu";
+import type { Rename } from "./TagOrder";
 import { Add } from "./TagView";
-import { tagsOf, type TagChange } from "./tags";
+import { cleanTag, tagsOf, type TagChange } from "./tags";
 
-const KEY = "worklog.mini", TODAY = "";
-const FOLDED = { width: 240, height: 56 }; // 크롬이 허락하는 가장 작은 크기에 가깝다
+const KEY = "worklog.mini", HIDE = "worklog.mini.hide", CLOSED = "worklog.mini.closed", TODAY = "";
 /** date가 없으면 아직 날짜 없이 태그에 적어 둔 할 일이다. */
 type Row = { id: string; text: string; done: boolean; date?: string; todo?: Todo; want?: Want };
 type Group = { key: string; name: string; rows: Row[]; tag?: string; project?: string };
 
-/** 다른 창 위에 떠 있는 할 일. 탭은 오늘과 태그, 그 안의 묶음은 태그나 프로젝트다. 끝낸 일은 그날 동안 제자리에 남는다. */
-export default function Mini({ win, days, date, tags, projects, wants, update, saveTags, notify }: {
-  win: Window; days: Days; /** 오늘. 자정을 넘겨 작업 중이면 출근한 날이다. */ date: string; tags: string[]; projects: Project[]; wants: Want[];
+/** 바탕화면 위젯 프로그램(desktop/)에 뜨는 화면. 탭은 오늘과 태그와 메모, 태그 안의 묶음은 태그나 프로젝트다. 끝낸 일은 그날 동안 제자리에 남는다. */
+export default function Mini({ days, date, tags, projects, wants, notes, colors, addTag, removeTag, rename, update, saveTags, notify }: {
+  days: Days; /** 오늘. 자정을 넘겨 작업 중이면 출근한 날이다. */ date: string; tags: string[]; projects: Project[]; wants: Want[]; notes: Note[]; colors: Colors;
+  /** 만들 수 없으면 까닭을 돌려준다 */ addTag: (name: string) => string; removeTag: (tag: string) => void; rename: Rename;
   update: (date: string, fn: (d: Day) => Day) => void; saveTags: (change: TagChange) => void; notify: Notify;
 }) {
   const mode = useMode();
@@ -27,20 +31,56 @@ export default function Mini({ win, days, date, tags, projects, wants, update, s
   const [adding, setAdding] = useState<string | null>(null); // 적고 있는 묶음
   const [fixing, setFixing] = useState<string | null>(null); // 고치고 있는 할 일
   const [folded, setFolded] = useState(false);
-  const full = useRef({ width: 0, height: 0 });
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const [peek, setPeek] = useState(false); // 마우스를 올려 잠깐 펼쳤다
+  const [making, setMaking] = useState(false); // 새 탭을 만드는 중
+  const [menu, setMenu] = useState(false);
+  const [hiding, setHiding] = useState(() => { try { return !!localStorage.getItem(HIDE); } catch { return false; } }); // 끝낸 일을 숨긴다
+  const [closed, setClosed] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(CLOSED) ?? "[]"); } catch { return []; } }); // 이 위젯에서 닫은 탭. 안의 것은 그대로 있다
+  const [fresh, setFresh] = useState(""); // 방금 만든 메모. 바로 적을 수 있게 한다
   const seen = useRef(new Map<string, number>()); // 처음 보인 차례. 체크해도 자리가 바뀌지 않게 한다
   const [side, setSide] = useState<"left" | "right">("right"); // 위젯 프로그램에서 붙은 가장자리
   const bookmark = useRef<HTMLButtonElement>(null);
-  useEffect(() => { void desk?.state().then((s) => { setSide(s.side); setFolded(s.folded); }); }, []);
-  useEffect(() => {
-    if (desk) return;
-    const onResize = () => setFolded(win.innerHeight < 110); // 손으로 줄이거나 늘려도 맞춘다
-    win.addEventListener("resize", onResize);
-    return () => win.removeEventListener("resize", onResize);
-  }, [win]);
+  useEffect(() => { void desk?.state().then((s) => { setSide(s.side); setFolded(s.folded); }); desk?.onSide?.(setSide); }, []);
+  useEffect(() => desk?.onHover?.((what) => {
+    if (what === "pin") return setPeek(false);
+    if (what === "open") {
+      if (drag.current) return; // 책갈피를 끌려고 누르고 있다
+      setPeek(true);
+      setFolded(false);
+      return desk?.peek?.();
+    }
+    // 글을 적는 중이면 마우스가 벗어나도 접지 않는다. 다른 창을 누르면 접힌다
+    if (document.hasFocus() && document.activeElement?.matches("textarea, input:not([type=checkbox])")) return;
+    setPeek(false); setMenu(false); setMaking(false); setFolded(true);
+  }), []);
 
   const { finish, toggle } = finisher({ wants, doneOn: date, update, saveTags });
-  const tab = tags.includes(picked) ? picked : TODAY;
+  const keyOf = (t: string) => (notes.some((n) => n.id === t) ? t : tagKey(t));
+  const nameOf = (t: string) => notes.find((n) => n.id === t)?.name ?? (t || "오늘");
+  const tabs = [...tags, ...byAge(notes).map((n) => n.id)], shut = tabs.filter((t) => closed.includes(keyOf(t)));
+  const now = tabs.includes(picked) && !shut.includes(picked) ? picked : TODAY;
+  const memo = notes.find((n) => n.id === now);
+  const tab = now;
+  const colorKey = memo ? memo.id : tab ? tagKey(tab) : "today", paper = colors[colorKey] ?? "white";
+  const keep = (list: string[]) => {
+    setClosed(list);
+    try { localStorage.setItem(CLOSED, JSON.stringify(list)); } catch { /* 다음에 다시 보인다 */ }
+  };
+  const go = (next: string) => {
+    if (closed.includes(keyOf(next))) keep(closed.filter((k) => k !== keyOf(next)));
+    setPicked(next); setAdding(null); setFixing(null); setMaking(false); setMenu(false);
+    try { localStorage.setItem(KEY, next); } catch { /* 다음에 오늘로 열린다 */ }
+  };
+  const shutTab = (t: string) => {
+    const before = closed, key = keyOf(t);
+    go(TODAY);
+    keep([...before.filter((k) => k !== key), key]);
+    notify(`‘${nameOf(t)}’ 탭을 닫았어요. +에서 다시 열 수 있어요`, () => { keep(before); setPicked(t); });
+  };
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => { bar.current?.querySelector('[aria-pressed="true"]')?.parentElement?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [tab, tabs.length, folded]);
+  const saveNote = (n: Note) => saveTags({ notes: { [n.id]: n } });
   const known = new Map(projects.map((p) => [p.id, p]));
   const projectOf = (x: { project?: string }, tag: string) => (x.project && known.get(x.project)?.tag === tag ? x.project : undefined);
   const order = (rows: Row[]) => {
@@ -58,7 +98,7 @@ export default function Mini({ win, days, date, tags, projects, wants, update, s
     }
     const rest = rows.filter((r) => !first(r));
     if (rest.length || !groups.length) groups.push({ key: "rest", name: groups.length ? `${mode.tagTab} 없음` : "", rows: order(rest) });
-  } else {
+  } else if (!memo) {
     const rows: Row[] = [
       ...byAge(waiting(wants, days)).filter((w) => w.tag === tab).map((want): Row => ({ id: want.id, text: want.text, done: false, want })),
       ...Object.values(days).flatMap((d) => d.todos.filter((t) => tagsOf(t).includes(tab) && (d.date === date || !t.done)).map(row(d.date))),
@@ -105,13 +145,8 @@ export default function Mini({ win, days, date, tags, projects, wants, update, s
     return r.date && r.date !== date ? <small>{Number(r.date.slice(5, 7))}.{Number(r.date.slice(8))}</small> : null;
   };
 
-  /** 창 테두리까지 더한 크기로 바꾼다. 누른 순간에만 브라우저가 허락한다. */
-  const resize = ({ width, height }: { width: number; height: number }) => {
-    try { win.resizeTo(width + win.outerWidth - win.innerWidth, height + win.outerHeight - win.innerHeight); } catch { /* 크기는 그대로 두고 내용만 접는다 */ }
-  };
-  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   /** 위젯 프로그램에서 끌어서 크기나 자리를 바꾼다. */
-  const dragging = (kind: "size" | "slide") => desk && {
+  const dragging = (kind: "size" | "slide") => ({
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       if (e.button) return;
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -122,47 +157,59 @@ export default function Mini({ win, days, date, tags, projects, wants, update, s
       if (!d) return;
       const dx = e.screenX - d.x, dy = e.screenY - d.y;
       if (!d.moved && Math.hypot(dx, dy) < 4) return;
-      desk!.drag(kind, dx, dy, !d.moved);
+      desk?.drag(kind, dx, dy, !d.moved);
       d.moved = true;
     },
     onPointerUp: () => { const d = drag.current; drag.current = null; if (kind === "slide" && d && !d.moved) unfold(); },
     onPointerCancel: () => { drag.current = null; },
-  };
-  const fold = () => {
-    if (desk) return setFolded(true); // 책갈피의 너비를 잰 뒤에 줄인다
-    full.current = { width: win.innerWidth, height: win.innerHeight };
-    setFolded(true);
-    resize(FOLDED);
-  };
-  const unfold = () => {
-    setFolded(false);
-    if (desk) void desk.unfold();
-    else resize(full.current.height > 110 ? full.current : { width: 360, height: 480 });
-  };
+  });
+  const fold = () => { setMenu(false); setFolded(true); }; // 책갈피의 너비를 잰 뒤에 창을 줄인다
+  const unfold = () => { setFolded(false); setPeek(false); void desk?.unfold(); };
 
-  const name = tab || "오늘";
-  useLayoutEffect(() => { if (folded && bookmark.current) void desk?.fold(bookmark.current.offsetWidth + 12).then(setSide); }, [folded, name, all.length - doneCount]);
+  const name = nameOf(tab);
+  useLayoutEffect(() => { if (folded && bookmark.current) void desk?.fold(bookmark.current.offsetWidth + 12).then(setSide); }, [folded, name, !!memo, all.length - doneCount]);
   if (folded)
-    return <button className="bookmark" ref={bookmark} data-side={side} {...dragging("slide")} onClick={(e) => { if (!desk || !e.detail) unfold(); }} aria-label={`${name} 펼치기, 남은 ${mode.todo} ${all.length - doneCount}개`}><Tick /><b>{name}</b><span>+{all.length - doneCount}</span></button>;
+    return <button className="bookmark" ref={bookmark} data-paper={paper} data-side={side} {...dragging("slide")} onClick={(e) => { if (!e.detail) unfold(); }} aria-label={memo ? `${name} 펼치기` : `${name} 펼치기, 남은 ${mode.todo} ${all.length - doneCount}개`}>{memo ? <NoteIcon /> : <Tick />}<b>{name}</b>{!memo && <span>+{all.length - doneCount}</span>}</button>;
   return (
-    <div className="mini">
-      <div className="minitabs" role="group" aria-label={`오늘과 ${mode.tagTab} 고르기`} onWheel={(e) => { e.currentTarget.scrollLeft += e.deltaY; }}>
-        {[TODAY, ...tags].map((t) => <button key={t} aria-pressed={t === tab} onClick={(e) => {
-          setPicked(t); setAdding(null); setFixing(null);
-          e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
-          try { localStorage.setItem(KEY, t); } catch { /* 다음에 오늘로 열린다 */ }
-        }}>{t || "오늘"}</button>)}
+    <div className="mini" data-paper={making ? "white" : paper}>
+      <div className="minibar">
+      <div className="minitabs" ref={bar} role="group" aria-label={`오늘과 ${mode.tagTab} 고르기`} onWheel={(e) => { e.currentTarget.scrollLeft += e.deltaY; }}>
+        {[TODAY, ...tabs.filter((t) => !shut.includes(t))].map((t) => (
+          <span key={t}>
+            <button aria-pressed={!making && t === tab} onClick={() => go(t)}>{t !== TODAY && keyOf(t) === t && <NoteIcon />}{nameOf(t)}</button>
+            {!making && t === tab && t !== TODAY && <button className="shut" aria-label={`${name} 탭 닫기`} title="탭 닫기" onClick={() => shutTab(t)}><svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg></button>}
+          </span>
+        ))}
       </div>
-      <div className="minicard">
-        <div className="minihead">
-          <h2>{name}</h2><span aria-label={`${all.length}개 가운데 ${doneCount}개 끝냄`}>{doneCount} / {all.length}</span>
-          <button aria-label="접어 두기" title="접어 두기" onClick={fold}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 12h9m-4-4 4 4-4 4M19 5v14" /></svg></button>
+        <button className="plus" aria-label={`${mode.tagTab}나 메모 만들기`} title="새로 만들기" aria-pressed={making} onClick={() => { setMenu(false); setMaking(!making); }}>+</button>
+      </div>
+      {making ? (
+        <div className="minicard">
+          <NewTab onClose={() => setMaking(false)} onTag={(text) => { const error = shut.includes(cleanTag(text)) ? "" : addTag(text); if (!error) go(cleanTag(text)); return error; }}
+            onNote={(title) => { const n: Note = { id: crypto.randomUUID(), name: title, text: "", at: Date.now() }; saveNote(n); setFresh(n.id); go(n.id); }} />
+          {shut.length > 0 && <section aria-label="닫은 탭"><h2>닫은 탭 열기</h2><div className="tags">{shut.map((t) => <button key={t} onClick={() => go(t)}>{nameOf(t)}</button>)}</div></section>}
         </div>
+      ) : <div className={memo ? "minicard memo" : "minicard"}>
+        <div className="minihead">
+          <h2>{name}</h2>{!memo && <span aria-label={`${all.length}개 가운데 ${doneCount}개 끝냄`}>{doneCount} / {all.length}</span>}
+          <button aria-label={`${name} 설정`} title="색과 이름 바꾸기" aria-expanded={menu} onClick={() => setMenu(!menu)}><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg></button>
+          {peek ? <button aria-label="펼쳐 두기" title="펼쳐 두기" onClick={unfold}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" /></svg></button>
+          : <button aria-label="접어 두기" title="접어 두기" onClick={fold}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 12h9m-4-4 4 4-4 4M19 5v14" /></svg></button>}
+        </div>
+        {menu && <TabMenu key={tab} name={name} paper={paper} onClose={() => setMenu(false)} onPaper={(p: Paper) => saveTags({ colors: { [colorKey]: p === "white" ? null : p } })}
+          {...(memo ? {
+            onRename: (text) => { if (!text.trim()) return "이름을 적어 주세요"; saveNote({ ...memo, name: text.trim() }); return ""; },
+            onRemove: () => { saveTags({ notes: { [memo.id]: null } }); go(TODAY); notify(`‘${memo.name}’ 메모를 지웠어요`, () => { saveNote(memo); go(memo.id); }); },
+          } : {
+            hiding, onHiding: () => { setHiding(!hiding); setMenu(false); try { if (hiding) localStorage.removeItem(HIDE); else localStorage.setItem(HIDE, "1"); } catch { /* 이번에만 숨긴다 */ } },
+            ...(tab && { onRename: (text: string) => { const error = rename(tab, text); if (!error) go(cleanTag(text)); return error; }, onRemove: () => { removeTag(tab); go(TODAY); } }),
+          })} />}
+        {memo && <NoteText key={memo.id} note={memo} focus={fresh === memo.id} onSave={(text) => saveNote({ ...memo, text })} />}
         {groups.map((g, i) => (
           <section key={tab + g.key} aria-label={g.name || name}>
             {g.name && <h3 data-dot={i % 5}>{g.name}</h3>}
             <ul className="todos">
-              {g.rows.map((r) => (
+              {g.rows.filter((r) => !hiding || !r.done).map((r) => (
                 <li key={r.id}>
                   {fixing === r.id
                     ? <Fix text={r.text} focus onCancel={() => setFixing(null)} onRemove={() => { setFixing(null); remove(r); }}
@@ -176,8 +223,8 @@ export default function Mini({ win, days, date, tags, projects, wants, update, s
               : <button className="addtask" aria-label={`${g.name || name}에 ${mode.todo} 적기`} onClick={() => setAdding(g.key)}><span aria-hidden="true">+</span>{mode.todo} 적기</button>}
           </section>
         ))}
-      </div>
-      {desk && <span className="grip-size" {...dragging("size")}><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M20 8 8 20M20 15l-5 5" /></svg></span>}
+      </div>}
+      <span className="grip-size" {...dragging("size")}><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M20 8 8 20M20 15l-5 5" /></svg></span>
     </div>
   );
 }

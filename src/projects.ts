@@ -8,6 +8,19 @@ export type Project = { id: string; tag: string; name: string; /** 0이면 아�
  */
 export type Want = { id: string; tag: string; project?: string; text: string; at: number };
 
+/** 할 일이 아닌 줄글. 본인만 보는 설정 문서에 함께 둔다. */
+export type Note = { id: string; name: string; text: string; at: number };
+
+/** 작은 창의 종이 색. 흰색은 저장하지 않는다. */
+export const PAPERS = [
+  { key: "white", name: "하양" }, { key: "yellow", name: "노랑" }, { key: "pink", name: "분홍" },
+  { key: "blue", name: "파랑" }, { key: "green", name: "초록" }, { key: "purple", name: "보라" },
+] as const;
+export type Paper = (typeof PAPERS)[number]["key"];
+/** 탭 → 종이 색. 태그는 #이름, 메모는 id, 오늘은 today */
+export type Colors = Record<string, string>;
+export const tagKey = (tag: string) => `#${tag}`;
+
 /** null은 지운다는 뜻 */
 export type Patch<T> = Record<string, T | null>;
 export const patch = <T extends { id: string }>(list: T[], p: Patch<T> = {}) =>

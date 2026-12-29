@@ -18,6 +18,8 @@ const open = async () => {
     args: [here, `--user-data-dir=${data}`, ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
     env: { ...process.env, WIDGET_URL: "http://localhost:5177/" },
   });
+  // 진짜 마우스 대신 정해 준 자리를 쓴다
+  await app.evaluate(({ screen }) => { global.cursor = { x: -5000, y: -5000 }; screen.getCursorScreenPoint = () => global.cursor; });
   const w = await app.firstWindow();
   w.setDefaultTimeout(15_000);
   w.on("pageerror", (e) => ok("page error", false, e.message));
@@ -77,6 +79,69 @@ await wait(800);
 const back = await bounds();
 ok("unfolds to the old place", back.width === 444 && back.height === 560 && back.y === big.y, back);
 ok("keeps todos", (await w.locator(".minihead span").innerText()) === "1 / 2");
+
+const put = async (x) => { // 끌어다 놓은 것과 같은 일을 한다
+  await app.evaluate(({ BrowserWindow }, x) => { const win = BrowserWindow.getAllWindows()[0]; win.setPosition(x, win.getPosition()[1]); }, x);
+  await wait(400);
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].emit("moved"); });
+  await wait(400);
+  return bounds();
+};
+const { area } = back, rightEdge = area.x + area.width;
+ok("snaps to the left", (await put(area.x + 25)).x === area.x - 12, await bounds());
+ok("stays free in the middle", (await put(area.x + 200)).x === area.x + 200, await bounds());
+ok("snaps to the right", (await put(rightEdge - 444 - 25)).x === rightEdge - 444 + 12, await bounds());
+await w.getByRole("button", { name: "접어 두기" }).click();
+await wait(800);
+await drag(w, w.locator(".bookmark"), -(area.width - 60), 30);
+const crossed = await bounds();
+ok("bookmark crosses to the left edge", crossed.x === area.x && (await w.locator(".bookmark").getAttribute("data-side")) === "left", crossed);
+await w.locator(".bookmark").click();
+await wait(800);
+ok("unfolds on the new side", (await bounds()).x === area.x - 12 && (await bounds()).width === 444, await bounds());
+
+const mouse = async (x, y) => { await app.evaluate((_e, c) => { global.cursor = c; }, { x: Math.round(x), y: Math.round(y) }); await wait(900); };
+const folded = async () => (await w.locator(".bookmark").count()) === 1;
+const away = [area.x + area.width / 2 + 300, area.y + area.height - 4];
+await w.getByRole("button", { name: "접어 두기" }).click();
+await wait(500);
+const tuck = await bounds();
+await app.evaluate((_e, c) => { global.cursor = c; }, { x: tuck.x + 30, y: tuck.y + 30 });
+await mouse(...away);
+ok("still tucked", await folded());
+await mouse(tuck.x + 30, tuck.y + 30);
+const peeked = await bounds();
+ok("hover opens at the same edge", !(await folded()) && peeked.width === 444 && peeked.x === area.x - 12 && peeked.y <= tuck.y, peeked);
+await w.screenshot({ path: join(here, "check-peek.png") });
+await mouse(peeked.x + 200, peeked.y + 300);
+ok("stays open inside", !(await folded()));
+await mouse(...away);
+const closed = await bounds();
+ok("leaving closes it", (await folded()) && closed.x === area.x && closed.y === tuck.y, closed);
+await mouse(tuck.x + 30, tuck.y + 30);
+await w.getByRole("button", { name: "오늘에 할 일 적기" }).click();
+await w.keyboard.type("draft");
+await w.evaluate(() => { document.hasFocus = () => true; });
+await mouse(...away);
+ok("stays open while writing", !(await folded()) && (await w.locator(".minicard textarea").inputValue()) === "draft");
+await w.evaluate(() => { document.hasFocus = () => false; });
+await wait(600);
+ok("closes after going to another window", await folded());
+await mouse(tuck.x + 30, tuck.y + 30);
+await w.getByRole("button", { name: "펼쳐 두기" }).click();
+await mouse(...away);
+ok("pinned stays open", !(await folded()));
+const at = await bounds();
+await mouse(at.x + 30, at.y + 30);
+await w.getByRole("button", { name: "접어 두기" }).click();
+await wait(900);
+ok("tucking under the mouse does not reopen", await folded());
+await mouse(...away);
+await mouse(tuck.x + 30, at.y + 30);
+await app.evaluate((_e, c) => { global.cursor = c; }, { x: area.x + 240, y: Math.round(at.y) + 30 }); // 끄는 동안 마우스도 함께 간다
+await put(area.x + 200);
+await mouse(...away);
+ok("dragged out of the edge stays open", !(await folded()) && (await bounds()).x === area.x + 200, await bounds());
 await app.close();
 server.close();
 process.exit(failed ? 1 : 0);

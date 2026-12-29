@@ -76,3 +76,8 @@ it("하루 전체에 단 예전 태그와 직접 만든 태그도 이름을 바�
   expect(p.next).toEqual({});
   expect(p.rename(days["2026-11-20"]).tags).toEqual(["독서"]);
 });
+it("태그 이름을 바꾸면 종이 색도 따라가고 되돌아온다", () => {
+  const p = planRename({}, WORK, { hidden: [], order: [], names: {}, rules: [], projects: [], wants: [], colors: { "#개인": "yellow" } }, "개인", "생활");
+  expect(p.next.colors).toEqual({ "#개인": null, "#생활": "yellow" });
+  expect(p.prev.colors).toEqual({ "#개인": "yellow", "#생활": null });
+});

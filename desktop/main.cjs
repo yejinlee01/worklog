@@ -3,14 +3,16 @@ const { randomBytes } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
-/* 배포된 작업일지의 작은 창을 바탕화면에 띄우는 껍데기. 화면은 모두 웹앱(src/Mini.tsx)에 있어서 웹앱을 고치면 함께 바뀐다. */
+/* 배포된 작업일지의 위젯 화면을 바탕화면에 띄우는 껍데기. 화면은 모두 웹앱(src/Mini.tsx)에 있어서 웹앱을 고치면 함께 바뀐다. */
 const HOME = "https://yejinlee01.github.io/worklog/";
 const URL_ = (!app.isPackaged && process.env.WIDGET_URL) || HOME; // 개발할 때만 다른 주소를 쓸 수 있다
 const SCHEME = "worklog-widget";
 const MIN = { width: 280, height: 240 }, BOOKMARK = 72;
+const PAD = 12, MAGNET = 48, TICK = 100; // 종이 둘레의 투명한 여백(style.css의 .mini와 같다), 자석처럼 붙는 거리
 const LOGIN_MS = 10 * 60e3;
 
 let win, tray, start;
+let peeking = false, armed = false, ticks = 0; // 마우스를 올려 잠깐 펼쳤는지, 올리면 펼칠지, 올리거나 뗀 지 몇 번째인지
 let pending = null; // 브라우저에서 돌아올 로그인을 알아보는 표
 
 const file = () => path.join(app.getPath("userData"), "window.json");
@@ -24,7 +26,7 @@ const clamp = (n, lo, hi) => Math.min(Math.max(n, lo), Math.max(lo, hi));
 const inside = (b) => {
   const a = screen.getDisplayMatching(b).workArea;
   const width = Math.min(b.width, a.width), height = Math.min(b.height, a.height);
-  return { width, height, x: clamp(b.x, a.x, a.x + a.width - width), y: clamp(b.y, a.y, a.y + a.height - height) };
+  return { width, height, x: clamp(b.x, a.x - PAD, a.x + a.width - width + PAD), y: clamp(b.y, a.y, a.y + a.height - height) };
 };
 const firstPlace = () => {
   const a = screen.getPrimaryDisplay().workArea;
@@ -32,7 +34,58 @@ const firstPlace = () => {
 };
 const setBounds = (b) => win.setBounds({ x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) });
 
+/** 종이의 옆이 화면 끝에 닿는 자리 */
+const edge = (a, side, width) => (side === "left" ? a.x - PAD : a.x + a.width - width + PAD);
+/** 끌던 것을 화면 왼쪽이나 오른쪽 끝 가까이에 놓으면 착 붙인다. */
+const snap = () => {
+  if (place.folded && !peeking) return;
+  const b = win.getBounds(), a = screen.getDisplayMatching(b).workArea;
+  const left = b.x + PAD - a.x, right = a.x + a.width - (b.x + b.width - PAD);
+  const side = Math.min(left, right) >= MAGNET ? null : left < right ? "left" : "right";
+  if (peeking) {
+    if (!side) pin(); // 가운데로 끌어냈으면 펼친 채로 둔다
+    else { place.side = side; place.y = clamp(b.y, a.y, a.y + a.height - BOOKMARK); win.webContents.send("side", side); }
+  }
+  if (side) {
+    place.open = inside({ ...b, width: place.open.width, height: place.open.height, x: edge(a, side, place.open.width) });
+    setBounds(place.open);
+  }
+  save();
+};
+
+/** 잠깐 펼친 것을 그 자리에 펼친 채로 둔다. */
+const pin = () => {
+  peeking = false;
+  place.folded = false;
+  place.open = win.getBounds();
+  win.webContents.send("hover", "pin");
+};
+/** 접은 책갈피 자리에서 잠깐 펼친다. 마우스가 창 안에 남도록 책갈피와 같은 끝, 같은 높이에서 연다. */
+const peek = () => {
+  if (!place.folded || peeking) return;
+  peeking = true;
+  ticks = 0;
+  const b = win.getBounds(), a = screen.getDisplayMatching(b).workArea;
+  place.open = inside({ ...place.open, x: edge(a, place.side, place.open.width), y: place.y });
+  setBounds(place.open);
+};
+/** 창을 끄는 곳(제목 줄) 위에서는 화면이 마우스를 놓치므로 여기서 직접 살핀다. */
+const watch = () => {
+  if (!place.folded || !win.isVisible()) return;
+  const c = screen.getCursorScreenPoint(), b = win.getBounds();
+  const over = c.x >= b.x && c.x < b.x + b.width && c.y >= b.y && c.y < b.y + b.height;
+  if (peeking) {
+    ticks = over ? 0 : ticks + 1;
+    if (ticks >= 3) win.webContents.send("hover", "leave"); // 적는 중이면 화면이 접지 않고 버틴다
+  } else {
+    if (!over) armed = true; // 방금 접은 자리에 마우스가 그대로 있으면 다시 펼치지 않는다
+    ticks = over && armed ? ticks + 1 : 0;
+    if (ticks >= 2) win.webContents.send("hover", "open");
+  }
+};
+
 const fold = (width) => {
+  if (peeking || !place.folded) { peeking = false; armed = false; ticks = 0; }
   const a = screen.getDisplayMatching(place.open).workArea;
   if (!place.folded) {
     place.side = place.open.x + place.open.width / 2 < a.x + a.width / 2 ? "left" : "right";
@@ -46,6 +99,7 @@ const fold = (width) => {
   return place.side;
 };
 const unfold = () => {
+  if (peeking) return pin(), save();
   place.folded = false;
   place.open = inside(place.open);
   setBounds(place.open);
@@ -55,10 +109,19 @@ const unfold = () => {
 const drag = (kind, dx, dy, first) => {
   if (first) start = win.getBounds(); // 처음 크기에서 늘 다시 계산해 화면 배율 때문에 조금씩 커지지 않게 한다
   if (!start) return;
-  const a = screen.getDisplayMatching(start).workArea;
-  if (kind === "slide" && place.folded) {
+  if (peeking && kind === "size") pin();
+  const a = (kind === "slide" ? screen.getDisplayNearestPoint({ x: Math.round(start.x + start.width / 2 + dx), y: Math.round(start.y + dy) }) : screen.getDisplayMatching(start)).workArea;
+  if (kind === "slide" && place.folded && !peeking) {
+    // 책갈피는 늘 끝에 붙어 있고, 화면 가운데를 넘기면 반대쪽으로 건너간다
+    const side = start.x + start.width / 2 + dx < a.x + a.width / 2 ? "left" : "right";
+    const x = side === "left" ? a.x : a.x + a.width - start.width;
     place.y = clamp(start.y + dy, a.y, a.y + a.height - BOOKMARK);
-    setBounds({ ...start, y: place.y });
+    if (x !== win.getBounds().x) {
+      place.side = side;
+      place.open = { ...place.open, x: edge(a, side, place.open.width), y: place.y }; // 펼치면 옮긴 곳에서 열린다
+      win.webContents.send("side", side);
+    }
+    setBounds({ ...start, x, y: place.y });
   } else if (kind === "size" && !place.folded) {
     place.open = { ...start, width: clamp(start.width + dx, MIN.width, a.width), height: clamp(start.height + dy, MIN.height, a.height) };
     setBounds(place.open);
@@ -102,7 +165,7 @@ const create = () => {
   });
   win.once("ready-to-show", () => win.show());
   win.on("move", () => { if (!place.folded) place.open = { ...place.open, ...(([x, y]) => ({ x, y }))(win.getPosition()) }; });
-  win.on("moved", save);
+  win.on("moved", snap);
   // 작업일지 말고 다른 주소는 위젯 안에서 열지 않는다
   win.webContents.on("will-navigate", (e, to) => { if (!to.startsWith(URL_)) e.preventDefault(); });
   win.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith("https://")) void shell.openExternal(url); return { action: "deny" }; });
@@ -125,12 +188,14 @@ else {
     ipcMain.handle("unfold", from(unfold));
     ipcMain.on("drag", from((kind, dx, dy, first) => drag(kind, Number(dx) || 0, Number(dy) || 0, !!first)));
     ipcMain.on("login", from(login));
+    ipcMain.on("peek", from(peek));
     create();
+    setInterval(watch, TICK);
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "icon.png")).resize({ width: 32, height: 32 }));
     tray.setToolTip(app.getName());
     tray.on("click", show);
     tray.on("right-click", () => tray.popUpContextMenu(menu()));
-    screen.on("display-metrics-changed", () => { if (place.folded) fold(win.getBounds().width); else unfold(); });
-    screen.on("display-removed", () => { if (place.folded) fold(win.getBounds().width); else unfold(); });
+    screen.on("display-metrics-changed", () => { if (peeking) return; if (place.folded) fold(win.getBounds().width); else unfold(); });
+    screen.on("display-removed", () => { if (peeking) return; if (place.folded) fold(win.getBounds().width); else unfold(); });
   });
 }

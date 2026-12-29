@@ -1,6 +1,6 @@
 import type { Mode } from "./mode";
 import type { Day, Days, Todo } from "./model";
-import type { Patch, Project, Want } from "./projects";
+import { tagKey, type Colors, type Note, type Patch, type Project, type Want } from "./projects";
 import type { Rule } from "./repeat";
 
 /** 태그는 할 일마다 붙는다. day.tags는 하루 전체에 태그를 달던 예전 기록이라 읽기만 한다. */
@@ -29,11 +29,11 @@ export type Names = Record<string, string>;
 export const baseTags = (mode: Mode, names: Names) => mode.tags.map((t) => names[t] ?? t);
 
 /** 태그에 딸린 설정에서 달라진 것만 담는다. */
-export type TagChange = { hidden?: string[]; order?: string[]; names?: Names; rules?: Rule[]; projects?: Patch<Project>; wants?: Patch<Want> };
+export type TagChange = { hidden?: string[]; order?: string[]; names?: Names; rules?: Rule[]; projects?: Patch<Project>; wants?: Patch<Want>; notes?: Patch<Note>; colors?: Patch<string> };
 const swap = (tags: string[], from: string, to: string) => [...new Set(tags.map((t) => (t === from ? to : t)))];
 
 /** 태그 이름을 기록, 반복, 순서에서 모두 바꾼다. next를 저장하면 바뀌고 prev를 저장하면 되돌아간다. */
-export const planRename = (days: Days, mode: Mode, s: { hidden: string[]; order: string[]; names: Names; rules: Rule[]; projects: Project[]; wants: Want[] }, from: string, to: string) => {
+export const planRename = (days: Days, mode: Mode, s: { hidden: string[]; order: string[]; names: Names; rules: Rule[]; projects: Project[]; wants: Want[]; colors?: Colors }, from: string, to: string) => {
   const base = mode.tags.filter((t) => (s.names[t] ?? t) === from);
   const rules = s.rules.filter((r) => r.tags.includes(from));
   const prev: TagChange = {}, next: TagChange = {};
@@ -48,6 +48,8 @@ export const planRename = (days: Days, mode: Mode, s: { hidden: string[]; order:
   const projects = move(s.projects), wants = move(s.wants);
   if (projects) { prev.projects = projects.prev; next.projects = projects.next; }
   if (wants) { prev.wants = wants.prev; next.wants = wants.next; }
+  const color = s.colors?.[tagKey(from)];
+  if (color) { prev.colors = { [tagKey(from)]: color, [tagKey(to)]: null }; next.colors = { [tagKey(from)]: null, [tagKey(to)]: color }; }
   const old = sorted(days).filter((d) => d.tags.includes(from) || d.todos.some((t) => tagsOf(t).includes(from)));
   return {
     prev, next, dates: old.map((d) => d.date),

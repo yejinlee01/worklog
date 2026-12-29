@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
 import Analysis from "./Analysis";
 import Calendar from "./Calendar";
 import { arriving, leaving, moveTodos, overdue } from "./carry";
@@ -28,7 +27,6 @@ import { ModeProvider, WORK, WORKOUT, type Mode } from "./mode";
 import type { OpenStore } from "./store";
 import { fillDays } from "./repeat";
 import { useRepeats } from "./useRepeats";
-import { useMini } from "./useMini";
 import { useWorklog } from "./useWorklog";
 
 const wide = matchMedia("(min-width: 960px)");
@@ -66,10 +64,9 @@ export default function App({ openStore, account, social, calendars, loadVisits 
   const [mode, setMode] = useState<Mode>(() => {
     try { return localStorage.getItem("worklog.mode") === "workout" ? WORKOUT : WORK; } catch { return WORK; }
   });
-  const { days, status, save, kind, update, retry, hidden, hideTag, order, orderTags, names, renameTag, projects, wants, saveTags, goal, saveGoal, settingsFailed } = books[mode.key];
+  const { days, status, save, kind, update, retry, hidden, hideTag, order, orderTags, names, renameTag, projects, wants, notes, colors, saveTags, goal, saveGoal, settingsFailed } = books[mode.key];
   const [now, setNow] = useNow();
   const isWide = useWide();
-  const mini = useMini(mode.key);
   const friends = useFriendships(social);
   usePublish(social, "work", books.work.status === "ready" ? slotOf(books.work.days) : null);
   usePublish(social, "workout", books.workout.status === "ready" ? slotOf(books.workout.days) : null);
@@ -241,6 +238,20 @@ export default function App({ openStore, account, social, calendars, loadVisits 
     notify(`‘${from}’ 이름을 ‘${to}’로 바꿨어요`, renameTag(from, to));
     return "";
   };
+  /** 할 일을 담을 태그를 만든다. 만들 수 없으면 까닭을 돌려준다. */
+  const addTag = (text: string) => {
+    const name = cleanTag(text);
+    if (!name) return "이름을 적어 주세요";
+    if (tags.includes(name)) return `‘${name}’은(는) 이미 있어요. 다른 이름을 적어 주세요`;
+    if (hidden.includes(name)) hideTag(name, false).catch(() => notify("만들지 못했어요. 잠시 뒤 다시 시도해 주세요"));
+    reorder([...tags, name]).catch(() => {});
+    return "";
+  };
+  const removeTag = (tag: string) => {
+    const hide = (on: boolean) => hideTag(tag, on).catch(() => notify("바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요"));
+    void hide(true);
+    notify(`‘${tag}’ 지웠어요. 붙인 기록은 남아요`, () => void hide(false));
+  };
   const panel = (
     <DayPanel key={mode.key + selected} date={selected} days={filled} now={now} disabled={!ready} save={save} synced={!!link?.on}
       repeats={repeats[mode.key]} hidden={hidden} hideTag={hideTag} tags={tags} reorder={reorder} rename={rename} projects={projects} carry={carry} update={repeats[mode.key].update} notify={notify} retry={retry} onClose={isWide ? undefined : close} />
@@ -256,10 +267,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
     </div>
   );
 
-  const small = (win: Window) => (
-    <><Mini key={mode.key} win={win} days={filled} date={doneOn} tags={tags} projects={projects} wants={wants} update={repeats[mode.key].update} saveTags={saveTags} notify={notify} />{message}</>
-  );
-  if (desk) return <ModeProvider value={mode}>{ready ? small(window) : <p className="gate deskgate" role="status">{status === "error" ? <>기록을 불러오지 못했어요 <button onClick={retry}>다시 시도</button></> : "불러오는 중이에요"}</p>}</ModeProvider>;
+  if (desk) return <ModeProvider value={mode}>{ready ? <><Mini key={mode.key} days={filled} date={doneOn} tags={tags} projects={projects} wants={wants} notes={notes} colors={colors} addTag={addTag} removeTag={removeTag} rename={rename} update={repeats[mode.key].update} saveTags={saveTags} notify={notify} />{message}</> : <p className="gate deskgate" role="status">{status === "error" ? <>기록을 불러오지 못했어요 <button onClick={retry}>다시 시도</button></> : "불러오는 중이에요"}</p>}</ModeProvider>;
 
   return (
     <ModeProvider value={mode}>
@@ -309,7 +317,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
           {view === "calendar" && ready && <Goal key={mode.key} days={days} now={now} today={today} goal={goal} onSave={saveGoal} />}
           </div>}
 
-          {view === "visitors" ? <Visitors now={now} load={loadVisits!} /> : view === "friends" ? <Friends social={social!} friends={friends} now={now} notify={notify} /> : view === "tags" ? ready && <TagView key={mode.key} days={days} tags={tags} projects={projects} wants={wants} saveTags={saveTags} doneOn={doneOn} order={order} reorder={reorder} rename={rename} today={today} save={save} onSelect={show} update={update} notify={notify} retry={retry} /> : view === "analysis" ? ready && <Analysis key={mode.key + month} month={month} days={days} now={now} /> : <div className="span-view"
+          {view === "visitors" ? <Visitors now={now} load={loadVisits!} /> : view === "friends" ? <Friends social={social!} friends={friends} now={now} notify={notify} /> : view === "tags" ? ready && <TagView key={mode.key} days={days} tags={tags} projects={projects} wants={wants} notes={notes} addTag={addTag} saveTags={saveTags} doneOn={doneOn} order={order} reorder={reorder} rename={rename} today={today} save={save} onSelect={show} update={update} notify={notify} retry={retry} /> : view === "analysis" ? ready && <Analysis key={mode.key + month} month={month} days={days} now={now} /> : <div className="span-view"
             onTouchStart={(e) => { touch.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
             onTouchEnd={(e) => {
               if (!touch.current) return;
@@ -344,9 +352,6 @@ export default function App({ openStore, account, social, calendars, loadVisits 
             : <button disabled={!ready} onClick={working ? checkOut : checkIn}>
                 {working ? mode.stop : days[today]?.sessions.length ? mode.again : mode.start}
               </button>}
-          {isWide && mini.supported && ready && (mini.win
-            ? <button className="text minibutton" onClick={mini.close}>작은 창 닫기</button>
-            : <button className="text minibutton" onClick={() => { mini.open().catch(() => notify("작은 창을 띄우지 못했어요")); }}>{mode.todo}을 작은 창으로 띄우기</button>)}
         </section>
 
         {isWide && <aside>{panel}</aside>}
@@ -355,7 +360,6 @@ export default function App({ openStore, account, social, calendars, loadVisits 
       {sheetOpen && <Sheet label="하루 기록" onClose={close}>{panel}</Sheet>}
 
       {message}
-      {mini.win && ready && createPortal(small(mini.win), mini.win.document.body)}
     </ModeProvider>
   );
 }

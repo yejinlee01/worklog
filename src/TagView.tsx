@@ -8,7 +8,9 @@ import Fold, { refocus } from "./Fold";
 import LineInput from "./LineInput";
 import { useMode } from "./mode";
 import { parseDate, type Day, type Days, type Todo } from "./model";
-import { byAge, reorderProjects, waiting, type Project, type Want } from "./projects";
+import NewTab from "./NewTab";
+import NoteText, { NoteIcon } from "./Note";
+import { byAge, reorderProjects, waiting, type Note, type Project, type Want } from "./projects";
 import TagOrder, { type Rename } from "./TagOrder";
 import { cleanTag, collect, viewTags, type TagChange } from "./tags";
 import type { SaveState } from "./useWorklog";
@@ -17,8 +19,8 @@ const name = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", w
 type Rows = ReturnType<typeof collect>["done"];
 
 /** 태그마다 할 일을 적어 두고 체크한다. 체크한 것은 그날의 한 일이 된다. 작업 태그는 프로젝트로 나눌 수 있다. */
-export default function TagView({ days, tags, projects, wants, saveTags, doneOn, order, reorder, rename, today, save, onSelect, update, notify, retry }: {
-  days: Days; tags: string[]; projects: Project[]; wants: Want[]; saveTags: (change: TagChange) => void;
+export default function TagView({ days, tags, projects, wants, notes, addTag, saveTags, doneOn, order, reorder, rename, today, save, onSelect, update, notify, retry }: {
+  days: Days; tags: string[]; projects: Project[]; wants: Want[]; notes: Note[]; addTag: (name: string) => string; saveTags: (change: TagChange) => void;
   /** 체크한 일을 적을 날. 자정을 넘겨 작업 중이면 출근한 날이다. */
   doneOn: string;
   order: string[]; reorder: (tags: string[]) => Promise<void>; rename: Rename; today: string; save: SaveState; onSelect: (date: string) => void;
@@ -35,12 +37,44 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
   const [sorting, setSorting] = useState(false); // 프로젝트 순서를 바꾸는 중
   const tag = picked !== null && shown.includes(picked) ? picked : shown[0];
 
+  const [note, setNote] = useState<string | null>(null); // 펼친 메모 id
+  const [making, setMaking] = useState(false);
+  const memo = notes.find((n) => n.id === note);
+  const reset = () => { setForm(null); setSorting(false); setAdding(null); setFixing(null); setMaking(false); setNote(null); };
+  const saveNote = (n: Note) => saveTags({ notes: { [n.id]: n } });
+  const chips = (
+    <div className="tags" role="group" aria-label={`${mode.tagTab} 고르기`}>
+      {!editing && <>
+        {shown.map((t) => <button key={t} aria-pressed={!making && !memo && t === tag} onClick={() => { reset(); setPicked(t); }}>{t}</button>)}
+        {byAge(notes).map((n) => <button key={n.id} className="notechip" aria-pressed={!making && n === memo} onClick={() => { reset(); setNote(n.id); }}><NoteIcon />{n.name}</button>)}
+        <button aria-label={`${mode.tagTab}나 메모 만들기`} aria-pressed={making} onClick={() => { reset(); setMaking(true); }}>+</button>
+      </>}
+      {!!tag && !making && !memo && <button className="text" onClick={() => { setPicked(tag); setEditing(!editing); }}>{editing ? "편집 끝내기" : `${mode.tagTab} 편집`}</button>}
+    </div>
+  );
+  if (making)
+    return (
+      <div className="tagview">
+        {chips}
+        <NewTab onClose={reset} onNote={(title) => { const n: Note = { id: crypto.randomUUID(), name: title, text: "", at: Date.now() }; saveNote(n); reset(); setNote(n.id); }}
+          onTag={(title) => { const error = addTag(title); if (!error) { reset(); setPicked(cleanTag(title)); } return error; }} />
+      </div>
+    );
+  if (memo)
+    return (
+      <div className="tagview">
+        {chips}
+        <NoteTitle key={memo.id} name={memo.name} onSave={(title) => saveNote({ ...memo, name: title })} />
+        <NoteText key={`${memo.id} text`} note={memo} onSave={(text) => saveNote({ ...memo, text })} />
+        <div className="actions"><button className="text danger" onClick={() => { saveTags({ notes: { [memo.id]: null } }); reset(); notify(`‘${memo.name}’ 메모를 지웠어요`, () => saveNote(memo)); }}>메모 삭제</button></div>
+      </div>
+    );
   if (!tag)
     return (
-      <div className="empty">
+      <div className="tagview">{chips}<div className="empty">
         <h2>고를 {mode.tagName} 없어요</h2>
         <p>캘린더에서 {mode.todo}을 적을 때 {mode.tagTab}를 만들면 이곳에서 모아 볼 수 있어요.</p>
-      </div>
+      </div></div>
     );
 
   const own = byAge(projects.filter((p) => p.tag === tag));
@@ -158,10 +192,7 @@ export default function TagView({ days, tags, projects, wants, saveTags, doneOn,
         if (!error && from === tag) setPicked(cleanTag(to));
         return error;
       }} />}
-      <div className="tags" role="group" aria-label={`${mode.tagTab} 고르기`}>
-        {!editing && shown.map((t) => <button key={t} aria-pressed={t === tag} onClick={() => { setPicked(t); setForm(null); setSorting(false); setAdding(null); setFixing(null); }}>{t}</button>)}
-        <button className="text" onClick={() => { setPicked(tag); setEditing(!editing); }}>{editing ? "편집 끝내기" : `${mode.tagTab} 편집`}</button>
-      </div>
+      {chips}
       <h2 aria-live="polite">{tag}</h2>
       {own.length > 0 && <p className="summary">프로젝트 <b>{own.length}개</b> · 총 <b>{pages}페이지</b></p>}
       <p className="summary">{mode.todo} <b>{todoCount}개</b> · 한 일 <b>{count}개</b></p>
@@ -201,6 +232,13 @@ export function Add({ label, placeholder, onAdd, onClose }: { label: string; pla
       <button className="text">추가</button>
     </form>
   );
+}
+
+/** 메모 이름. 고치고 다른 곳을 누르면 저장한다. */
+function NoteTitle({ name, onSave }: { name: string; onSave: (name: string) => void }) {
+  const [text, setText] = useState(name);
+  const save = () => { const next = text.trim(); if (!next) setText(name); else if (next !== name) onSave(next); };
+  return <input className="notetitle" aria-label="메모 이름" maxLength={20} enterKeyHint="done" value={text} onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur(); }} />;
 }
 
 function ProjectForm({ project, onSave, onCancel, onRemove }: { project: Project | null; onSave: (name: string, pages: number) => void; onCancel: () => void; onRemove?: () => void }) {

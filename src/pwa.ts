@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from "react";
 import { desk } from "./desk";
-import { miniOpen } from "./useMini";
 
 type PromptEvent = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
 let saved: PromptEvent | null = null;
@@ -30,12 +29,12 @@ export const startUpdates = () => {
   if (desk) setInterval(() => void update(), 30 * 60e3); // 위젯은 늘 보이는 채로 있다
 };
 const update = async () => {
-  if (document.visibilityState !== "visible" || miniOpen()) return;
+  if (document.visibilityState !== "visible") return;
   const script = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute("src");
   try {
     const res = await fetch("./", { cache: "no-cache" });
     if (!script || !res.ok || (await res.text()).includes(script)) return;
-    const writing = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input:not([type=checkbox]), textarea")].some((el) => el.value || el === document.activeElement);
+    const writing = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input:not([type=checkbox]), textarea")].some((el) => (el.value && !("saved" in el.dataset)) || el === document.activeElement);
     if (!writing) location.reload();
   } catch { /* 인터넷이 없으면 지금 화면을 그대로 쓴다 */ }
 };

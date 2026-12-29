@@ -1,7 +1,7 @@
 {
   "name": "worklog-widget",
   "productName": "작업일지 위젯",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "작업일지의 할 일을 바탕화면에 띄우는 위젯",
   "author": "worklog",
   "private": true,

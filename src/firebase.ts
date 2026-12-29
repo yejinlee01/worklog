@@ -8,7 +8,7 @@ import { forgetToken, SCOPE, type Calendars, type Link } from "./gcal";
 import type { Mode } from "./mode";
 import { ymd, type Day, type Days } from "./model";
 import { sharedMinutes, type Friendship, type Live, type Profile, type Social } from "./social";
-import type { Patch, Project, Want } from "./projects";
+import type { Patch, Project, Note, Want } from "./projects";
 import type { Rule } from "./repeat";
 import { clean, noSettings, type Store } from "./store";
 import type { Visit } from "./visits";
@@ -57,13 +57,15 @@ export const userStore = (uid: string, mode: Mode["key"]): Store => {
   watchSettings: (cb) => onSnapshot(settings, { includeMetadataChanges: true }, (d) => {
     const v = d.data();
     cb({ hidden: v?.[mode] ?? [], order: v?.orders?.[mode] ?? [], names: v?.names?.[mode] ?? {}, goal: v?.goals?.[mode] ?? 0, rules: Object.values((v?.rules?.[mode] ?? {}) as Record<string, Rule>),
-      projects: Object.values((v?.projects?.[mode] ?? {}) as Record<string, Project>), wants: Object.values((v?.wants?.[mode] ?? {}) as Record<string, Want>), fresh: !d.metadata.fromCache });
+      projects: Object.values((v?.projects?.[mode] ?? {}) as Record<string, Project>), wants: Object.values((v?.wants?.[mode] ?? {}) as Record<string, Want>),
+      notes: Object.values((v?.notes?.[mode] ?? {}) as Record<string, Note>), colors: v?.colors?.[mode] ?? {}, fresh: !d.metadata.fromCache });
   }, () => cb(noSettings)),
   setOrder: (tags) => setDoc(settings, { orders: { [mode]: tags } }, { merge: true }),
-  changeTags: ({ hidden, order, names, rules, projects, wants }) => setDoc(settings, {
+  changeTags: ({ hidden, order, names, rules, projects, wants, notes, colors }) => setDoc(settings, {
     ...(hidden && { [mode]: hidden }), ...(order && { orders: { [mode]: order } }), ...(names && { names: { [mode]: names } }),
     ...(rules && { rules: { [mode]: Object.fromEntries(rules.map((r) => [r.id, r])) } }),
     ...(projects && { projects: { [mode]: fields(projects) } }), ...(wants && { wants: { [mode]: fields(wants) } }),
+    ...(notes && { notes: { [mode]: fields(notes) } }), ...(colors && { colors: { [mode]: fields(colors) } }),
   }, { merge: true }),
   setGoal: (hours) => setDoc(settings, { goals: { [mode]: hours } }, { merge: true }),
   setRule: (id, rule) => setDoc(settings, { rules: { [mode]: { [id]: rule ?? deleteField() } } }, { merge: true }),
