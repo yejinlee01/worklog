@@ -15,7 +15,7 @@ import type { Rename } from "./TagOrder";
 import { Add } from "./TagView";
 import { cleanTag, tagsOf, type TagChange } from "./tags";
 
-const CLOSE = 240; // style.css의 닫히는 시간과 같다
+const CLOSE = 150; // style.css의 닫히는 시간과 같다
 /** 접으면 붙을 쪽. desktop/main.cjs의 fold와 같은 기준이다. */
 const nearSide = () => {
   const { availLeft = 0, availWidth } = screen as Screen & { availLeft?: number };
