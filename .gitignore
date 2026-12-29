@@ -6,3 +6,5 @@ dist-preview
 !.env.production
 worklog.zip
 shots
+desktop/dist
+desktop/check-*.png

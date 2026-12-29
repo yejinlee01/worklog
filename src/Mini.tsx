@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import type { Notify } from "./App";
 import Check from "./Check";
+import { desk } from "./desk";
 import { dday } from "./due";
 import { finisher } from "./finish";
 import Fix from "./Fix";
@@ -28,7 +29,11 @@ export default function Mini({ win, days, date, tags, projects, wants, update, s
   const [folded, setFolded] = useState(false);
   const full = useRef({ width: 0, height: 0 });
   const seen = useRef(new Map<string, number>()); // 처음 보인 차례. 체크해도 자리가 바뀌지 않게 한다
+  const [side, setSide] = useState<"left" | "right">("right"); // 위젯 프로그램에서 붙은 가장자리
+  const bookmark = useRef<HTMLButtonElement>(null);
+  useEffect(() => { void desk?.state().then((s) => { setSide(s.side); setFolded(s.folded); }); }, []);
   useEffect(() => {
+    if (desk) return;
     const onResize = () => setFolded(win.innerHeight < 110); // 손으로 줄이거나 늘려도 맞춘다
     win.addEventListener("resize", onResize);
     return () => win.removeEventListener("resize", onResize);
@@ -104,12 +109,41 @@ export default function Mini({ win, days, date, tags, projects, wants, update, s
   const resize = ({ width, height }: { width: number; height: number }) => {
     try { win.resizeTo(width + win.outerWidth - win.innerWidth, height + win.outerHeight - win.innerHeight); } catch { /* 크기는 그대로 두고 내용만 접는다 */ }
   };
-  const fold = () => { full.current = { width: win.innerWidth, height: win.innerHeight }; setFolded(true); resize(FOLDED); };
-  const unfold = () => { setFolded(false); resize(full.current.height > 110 ? full.current : { width: 360, height: 480 }); };
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  /** 위젯 프로그램에서 끌어서 크기나 자리를 바꾼다. */
+  const dragging = (kind: "size" | "slide") => desk && {
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      if (e.button) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = { x: e.screenX, y: e.screenY, moved: false };
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      const d = drag.current;
+      if (!d) return;
+      const dx = e.screenX - d.x, dy = e.screenY - d.y;
+      if (!d.moved && Math.hypot(dx, dy) < 4) return;
+      desk!.drag(kind, dx, dy, !d.moved);
+      d.moved = true;
+    },
+    onPointerUp: () => { const d = drag.current; drag.current = null; if (kind === "slide" && d && !d.moved) unfold(); },
+    onPointerCancel: () => { drag.current = null; },
+  };
+  const fold = () => {
+    if (desk) return setFolded(true); // 책갈피의 너비를 잰 뒤에 줄인다
+    full.current = { width: win.innerWidth, height: win.innerHeight };
+    setFolded(true);
+    resize(FOLDED);
+  };
+  const unfold = () => {
+    setFolded(false);
+    if (desk) void desk.unfold();
+    else resize(full.current.height > 110 ? full.current : { width: 360, height: 480 });
+  };
 
   const name = tab || "오늘";
+  useLayoutEffect(() => { if (folded && bookmark.current) void desk?.fold(bookmark.current.offsetWidth + 12).then(setSide); }, [folded, name, all.length - doneCount]);
   if (folded)
-    return <button className="bookmark" onClick={unfold} aria-label={`${name} 펼치기, 남은 ${mode.todo} ${all.length - doneCount}개`}><Tick /><b>{name}</b><span>+{all.length - doneCount}</span></button>;
+    return <button className="bookmark" ref={bookmark} data-side={side} {...dragging("slide")} onClick={(e) => { if (!desk || !e.detail) unfold(); }} aria-label={`${name} 펼치기, 남은 ${mode.todo} ${all.length - doneCount}개`}><Tick /><b>{name}</b><span>+{all.length - doneCount}</span></button>;
   return (
     <div className="mini">
       <div className="minitabs" role="group" aria-label={`오늘과 ${mode.tagTab} 고르기`} onWheel={(e) => { e.currentTarget.scrollLeft += e.deltaY; }}>
@@ -143,6 +177,7 @@ export default function Mini({ win, days, date, tags, projects, wants, update, s
           </section>
         ))}
       </div>
+      {desk && <span className="grip-size" {...dragging("size")}><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M20 8 8 20M20 15l-5 5" /></svg></span>}
     </div>
   );
 }

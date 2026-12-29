@@ -5,6 +5,7 @@ import Calendar from "./Calendar";
 import { arriving, leaving, moveTodos, overdue } from "./carry";
 import CalendarSync from "./CalendarSync";
 import DayPanel from "./DayPanel";
+import { desk } from "./desk";
 import DueSoon from "./DueSoon";
 import { entriesOf, keepToken, savedToken, sentMark, signature, type Calendars, type Link } from "./gcal";
 import { dayTotal, findOpen, fmtDur, hm, isStale, monthStats, parseDate, shiftMonth, ymd, type Session } from "./model";
@@ -255,6 +256,11 @@ export default function App({ openStore, account, social, calendars, loadVisits 
     </div>
   );
 
+  const small = (win: Window) => (
+    <><Mini key={mode.key} win={win} days={filled} date={doneOn} tags={tags} projects={projects} wants={wants} update={repeats[mode.key].update} saveTags={saveTags} notify={notify} />{message}</>
+  );
+  if (desk) return <ModeProvider value={mode}>{ready ? small(window) : <p className="gate deskgate" role="status">{status === "error" ? <>기록을 불러오지 못했어요 <button onClick={retry}>다시 시도</button></> : "불러오는 중이에요"}</p>}</ModeProvider>;
+
   return (
     <ModeProvider value={mode}>
       <div className="app" inert={sheetOpen}>
@@ -349,7 +355,7 @@ export default function App({ openStore, account, social, calendars, loadVisits 
       {sheetOpen && <Sheet label="하루 기록" onClose={close}>{panel}</Sheet>}
 
       {message}
-      {mini.win && ready && createPortal(<><Mini key={mode.key} win={mini.win} days={filled} date={doneOn} tags={tags} projects={projects} wants={wants} update={repeats[mode.key].update} saveTags={saveTags} notify={notify} />{message}</>, mini.win.document.body)}
+      {mini.win && ready && createPortal(small(mini.win), mini.win.document.body)}
     </ModeProvider>
   );
 }

@@ -11,6 +11,14 @@
 
 `main`에 올리면 깃허브 액션이 테스트와 빌드를 거쳐 깃허브 페이지에 배포한다. 저장소 설정의 Pages에서 Source를 `GitHub Actions`로 한 번 골라 둔다. 배포된 주소에서 휴대폰이나 PC에 앱으로 설치할 수 있다.
 
+## Windows 위젯
+
+`desktop/`은 배포된 웹앱의 작은 창(`src/Mini.tsx`)을 바탕화면에 띄우는 Electron 프로그램이다. 화면은 웹앱에서 가져오므로 웹앱을 배포하면 위젯도 바뀐다.
+
+- 구글이 앱 안의 로그인을 막아서, 브라우저에서 로그인하고 `worklog-widget://` 주소로 돌아온다.
+- `desktop/`을 고치고 `desktop/package.json`의 `version`을 올려 `main`에 올리면, 깃허브 액션이 Windows에서 확인한 뒤 설치 파일을 릴리스에 올린다.
+- 확인: `npm run build:preview` 후 `desktop`에서 `npm install`, `node check.mjs`
+
 ## 구글 로그인 (Firebase)
 
 1. Firebase 콘솔에서 프로젝트를 만들고 Authentication의 Google 로그인과 Firestore를 켠다.

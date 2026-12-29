@@ -32,6 +32,17 @@ export const login = async () => {
     await signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true })));
   } else await signInWithPopup(auth, new GoogleAuthProvider());
 };
+/** 위젯에 넘길 구글 로그인 증표. 한 시간이면 못 쓰게 된다. */
+export const googleToken = async (user: User | null) => {
+  if (emulated) { const email = localStorage.getItem("test-email") ?? "tester@example.com"; return JSON.stringify({ sub: email, email, email_verified: true }); }
+  const provider = new GoogleAuthProvider();
+  if (user?.email) provider.setCustomParameters({ login_hint: user.email });
+  const token = GoogleAuthProvider.credentialFromResult(await (user ? reauthenticateWithPopup(user, provider) : signInWithPopup(auth, provider)))?.idToken;
+  if (!token) throw new Error("no token");
+  return token;
+};
+export const loginWithToken = (token: string) => signInWithCredential(auth, GoogleAuthProvider.credential(token));
+
 /** 새로고침까지 해서 이전 계정의 기록이 화면에 남지 않게 한다. */
 export const logout = async () => { forgetToken(); await signOut(auth); location.hash = ""; location.reload(); };
 

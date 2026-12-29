@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import type { User } from "firebase/auth";
 import App from "./App";
+import Connect from "./Connect";
+import { desk } from "./desk";
 import InstallApp from "./Install";
 import { Grain, Ring } from "./Pencil";
 import type { OpenStore } from "./store";
-import { calendarsFor, checkAdmin, countVisit, loadVisits, login, logout, socialFor, userStore, watchUser } from "./firebase";
+import { calendarsFor, checkAdmin, countVisit, loadVisits, login, loginWithToken, logout, socialFor, userStore, watchUser } from "./firebase";
 
 /** 구글 로그인을 해야 앱이 열린다. */
 export default function Gate() {
@@ -13,8 +15,13 @@ export default function Gate() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    desk?.onToken((token) => { setError(""); loginWithToken(token).catch(() => setError("로그인하지 못했어요. 다시 눌러 주세요.")); });
+    desk?.onLogout(() => void logout());
+  }, []);
   useEffect(() => watchUser(async (u) => {
     setUser(u);
+    if (desk) return; // 위젯은 방문으로 세지 않는다
     const isAdmin = !!u && (await checkAdmin());
     setAdmin(isAdmin);
     void countVisit(!!u, isAdmin);
@@ -30,7 +37,18 @@ export default function Gate() {
   const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent);
   const kakao = /KAKAOTALK/i.test(navigator.userAgent);
 
+  const connecting = /^#widget-([0-9a-f]{32})$/.exec(location.hash)?.[1];
+
   if (user === undefined) return <p className="gate" role="status">불러오는 중이에요</p>;
+  if (connecting && !desk) return <Connect state={connecting} user={user} />;
+  if (desk) return user ? <App key={user.uid} openStore={openStore} /> : (
+    <main className="gate deskgate">
+      <h1>작업일지 위젯</h1>
+      <p>브라우저가 열리면 작업일지에 쓰는 구글 계정으로 확인해 주세요.</p>
+      <button onClick={desk.login}>로그인</button>
+      {error && <p role="alert">{error}</p>}
+    </main>
+  );
   if (user)
     return <App key={user.uid} openStore={openStore} account={{ email: user.email ?? "", logout }} social={social} calendars={calendars} loadVisits={admin ? loadVisits : undefined} />;
 

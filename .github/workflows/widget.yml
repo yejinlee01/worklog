@@ -1,0 +1,57 @@
+name: Windows 위젯
+# desktop/package.json의 version을 올리면 새 설치 파일을 릴리스에 올린다. 화면만 고칠 때는 웹앱 배포로 충분하다.
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", ".github/workflows/widget.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: widget
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: "**/package-lock.json"
+      - run: npm ci && npm run build:preview
+      - run: npm ci && node node_modules/electron/install.js
+        working-directory: desktop
+      - run: node check.mjs
+        working-directory: desktop
+        timeout-minutes: 4
+      - run: npm run build
+        working-directory: desktop
+      - name: 설치한 위젯이 켜지는지 확인
+        working-directory: desktop
+        run: |
+          ./dist/worklog-widget-setup.exe /S
+          sleep 20
+          EXE=$(find "$LOCALAPPDATA/Programs" -name worklog-widget.exe | head -1)
+          echo "$EXE"
+          "$EXE" & sleep 12
+          tasklist | grep -i worklog-widget
+          reg query 'HKCU\Software\Classes\worklog-widget\shell\open\command'
+          taskkill //IM worklog-widget.exe //F
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: check
+          path: desktop/check-*.png
+      - name: 릴리스에 올리기
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="widget-v$(node -p "require('./package.json').version")"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG 은 이미 올렸다"; exit 0; fi
+          gh release create "$TAG" dist/worklog-widget-setup.exe --target "$GITHUB_SHA" --title "작업일지 위젯 ${TAG#widget-v}" \
+            --notes "Windows용 바탕화면 위젯입니다. worklog-widget-setup.exe를 받아 실행하세요. 서명하지 않은 프로그램이라 Windows가 경고를 띄울 수 있습니다."

@@ -358,6 +358,21 @@ summary h3 b { margin-left: 8px; }
 .bookmark span { color: var(--soft); }
 .mini + .toast { inset: auto 16px 12px; }
 .bookmark + .toast { display: none; }
+
+/* Windows 위젯 프로그램: 창은 투명하고 탭과 종이만 떠 있다 */
+[data-desk], [data-desk] body { background: transparent; overflow: hidden; }
+[data-desk] .mini { position: relative; padding: 12px 12px 20px; background: none; }
+[data-desk] :is(.minitabs, .minihead) { -webkit-app-region: drag; user-select: none; }
+[data-desk] :is(.minitabs, .minihead) button { -webkit-app-region: no-drag; }
+[data-desk] .minitabs button { box-shadow: 0 0 0 1px #0000000f; }
+[data-desk] .minitabs [aria-pressed="true"] { box-shadow: none; }
+[data-desk] .minicard { border-radius: 0 16px 16px 16px; box-shadow: 0 4px 12px #0003, 0 0 0 1px #0000000f; }
+.grip-size { position: absolute; right: 12px; bottom: 20px; width: 28px; height: 28px; display: grid; place-items: center; color: var(--soft); cursor: nwse-resize; touch-action: none; }
+[data-desk] .bookmark { position: absolute; top: 12px; right: 0; width: max-content; max-width: 300px; height: 44px; border-radius: 14px 0 0 14px; box-shadow: 0 2px 8px #0003, 0 0 0 1px #0000000f; touch-action: none; }
+[data-desk] .bookmark[data-side="left"] { right: auto; left: 0; border-radius: 0 14px 14px 0; }
+[data-desk] .mini + .toast { inset: auto 24px 32px; }
+.deskgate { width: calc(100% - 24px); min-height: 0; height: calc(100% - 32px); margin: 12px; background: var(--bg); border-radius: 16px; box-shadow: 0 4px 12px #0003, 0 0 0 1px #0000000f; -webkit-app-region: drag; }
+.deskgate button { -webkit-app-region: no-drag; }
 .punch .minibutton { min-height: 44px; margin-top: 8px; background: none; color: var(--soft); font-size: 16px; font-weight: 400; }
 
 /* PC: 왼쪽 캘린더, 오른쪽 출퇴근과 하루 기록 */
