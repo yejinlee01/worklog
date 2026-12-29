@@ -235,7 +235,9 @@ const create = () => {
   win.webContents.on("did-finish-load", () => { dock = ""; tell({ near: null, side: place.folded ? null : docked(win.getBounds()) }); });
   // 인터넷 없이 켜졌으면 연결될 때까지 다시 연다
   win.webContents.on("did-fail-load", (_e, code, _d, _u, main) => { if (main && code !== -3) setTimeout(() => void open(), 10_000); });
-  void open();
+  // 새 버전으로 바뀌고 처음 켰으면, 예전에 저장해 둔 화면이 먼저 뜨지 않게 버리고 연다
+  if (place.version === app.getVersion()) void open();
+  else { place.version = app.getVersion(); save(); void renew(); }
 };
 
 const from = (fn) => (e, ...args) => { if (e.senderFrame?.url.startsWith(URL_)) return fn(...args); };
