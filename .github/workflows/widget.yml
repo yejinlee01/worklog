@@ -46,7 +46,9 @@ jobs:
         timeout-minutes: 6
         run: |
           npx electron-builder --win --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=dist-next
-          npx --yes http-server dist-next -p 5199 -s & sleep 5
+          npm install --no-save http-server@14 >/dev/null
+          npx http-server dist-next -p 5199 &
+          for i in $(seq 30); do curl -sf http://localhost:5199/latest.yml && break; sleep 1; done
           EXE=$(find "$LOCALAPPDATA/Programs" -name worklog-widget.exe | head -1)
           YML="$(dirname "$EXE")/resources/app-update.yml"
           cat "$YML"
