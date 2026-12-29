@@ -397,30 +397,21 @@ summary h3 b { margin-left: 8px; }
 [data-desk] :is(.minibar, .minihead) button { -webkit-app-region: no-drag; }
 [data-desk] .minitabs [aria-pressed="false"] { box-shadow: 0 0 0 1px #0000000f; }
 [data-desk] .minicard { border-radius: 0 16px 16px 16px; box-shadow: 0 4px 12px #0003, 0 0 0 1px #0000000f; }
-/* 자석: 가까이 가면 붙을 쪽에 막대가 나타나고, 붙으면 살짝 눌렸다 펴진 뒤 그쪽 모서리가 화면 끝과 이어진다 */
-.magnet { position: absolute; z-index: 2; top: 52px; bottom: 20px; width: 8px; border-radius: 4px; background: var(--pencil); animation: magnet .5s ease-in-out infinite alternate; }
+/* 자석: 가까이 가면 붙을 쪽에 막대가 나타나고, 붙으면 그쪽 모서리가 화면 끝과 이어진다 */
+.magnet { position: absolute; z-index: 2; top: 52px; bottom: 20px; width: 8px; border-radius: 4px; background: var(--pencil); animation: magnet .3s ease-out; }
 [data-near="left"] .magnet { left: 8px; } [data-near="right"] .magnet { right: 8px; }
-@keyframes magnet { from { opacity: .45; } to { opacity: 1; box-shadow: 0 0 12px var(--pencil); } }
-.mini[data-near="left"] { transform: translateX(-6px); } .mini[data-near="right"] { transform: translateX(6px); }
-[data-desk] .mini { transition: transform .12s ease-out; }
+@keyframes magnet { from { opacity: 0; } }
 [data-desk] [data-dock="left"] .minicard { border-radius: 0 16px 16px 0; } [data-desk] [data-dock="right"] .minicard { border-radius: 16px 0 0 16px; }
-.mini[data-dock="left"] { transform-origin: left; } .mini[data-dock="right"] { transform-origin: right; }
-.mini[data-landed] { animation: land .32s ease-out; }
-@keyframes land { 0% { transform: none; } 35% { transform: scaleX(.94); } 70% { transform: scaleX(1.01); } 100% { transform: none; } }
-/* 펼칠 때는 붙어 있던 끝에서 나오고, 접을 때는 그 끝으로 들어간다 */
-.mini[data-opened] { animation: emerge .24s cubic-bezier(.2, .8, .3, 1); }
-.mini[data-opened="left"] { animation-name: emerge-left; }
-@keyframes emerge { from { opacity: 0; transform: translateX(72px) scale(.96); } }
-@keyframes emerge-left { from { opacity: 0; transform: translateX(-72px) scale(.96); } }
-.mini[data-closing] { animation: tuck .2s ease-in forwards; pointer-events: none; }
-.mini[data-closing="left"] { animation-name: tuck-left; }
-@keyframes tuck { to { opacity: 0; transform: translateX(72px) scale(.96); } }
-@keyframes tuck-left { to { opacity: 0; transform: translateX(-72px) scale(.96); } }
-.bookmark { animation: tab .18s ease-out; }
-.bookmark[data-side="left"] { animation-name: tab-left; }
-@keyframes tab { from { opacity: 0; transform: translateX(100%); } }
-@keyframes tab-left { from { opacity: 0; transform: translateX(-100%); } }
-@media (prefers-reduced-motion: reduce) { .mini, .magnet, .bookmark { animation: none !important; transition: none !important; } }
+[data-desk] .minicard { transition: border-radius .3s ease-out; }
+/* 여닫기: 옆으로 밀지 않고 붙어 있는 자리(책갈피)를 중심으로 커지고 작아진다. 튕기지 않고 끝에서 천천히 멎는다 */
+[data-desk] .mini { transform-origin: 100% 34px; transition: transform .42s cubic-bezier(.32, .72, 0, 1), opacity .22s ease-out; }
+[data-desk] .mini[data-side="left"] { transform-origin: 0 34px; }
+[data-desk] .mini[data-away] { opacity: 0; transform: scale(.92); pointer-events: none; }
+[data-desk] .mini[data-away="closing"] { transition: transform .24s cubic-bezier(.4, 0, .6, 1), opacity .2s ease-in; }
+[data-desk] .bookmark { transition: opacity .22s ease-out; }
+[data-desk] .bookmark[data-away] { opacity: 0; }
+[data-desk] [data-away="blank"] { transition: none; }
+@media (prefers-reduced-motion: reduce) { [data-desk] .mini { transform: none !important; } .magnet { animation: none; } }
 .renew { margin: 4px 0; padding: 8px 12px; border-radius: 12px; background: var(--field); font-size: 14px; }
 .tabmenu small { color: var(--soft); font-size: 14px; }
 .grip-size { position: absolute; right: 12px; bottom: 20px; width: 28px; height: 28px; display: grid; place-items: center; color: var(--soft); cursor: nwse-resize; touch-action: none; }

@@ -61,10 +61,10 @@ const slide = (to, done) => {
   const from = win.getBounds().x, began = Date.now();
   glide = setInterval(() => {
     if (win.isDestroyed()) return clearInterval(glide);
-    const t = Math.min(1, (Date.now() - began) / 140);
+    const t = Math.min(1, (Date.now() - began) / 320);
     if (t === 1) { clearInterval(glide); glide = null; }
     place.open = { ...to };
-    setBounds({ ...to, x: from + (to.x - from) * t * t }); // 자석처럼 갈수록 빨라진다
+    setBounds({ ...to, x: from + (to.x - from) * (1 - (1 - t) ** 4) }); // 빠르게 다가가 천천히 멎는다
     place.open = { ...to };
     if (t === 1) { save(); done(); }
   }, 12);

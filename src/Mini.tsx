@@ -15,12 +15,15 @@ import type { Rename } from "./TagOrder";
 import { Add } from "./TagView";
 import { cleanTag, tagsOf, type TagChange } from "./tags";
 
-const CLOSE = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200; // style.css의 닫히는 시간과 같다
+const CLOSE = 240; // style.css의 닫히는 시간과 같다
 /** 접으면 붙을 쪽. desktop/main.cjs의 fold와 같은 기준이다. */
 const nearSide = () => {
   const { availLeft = 0, availWidth } = screen as Screen & { availLeft?: number };
   return screenX + innerWidth / 2 < availLeft + availWidth / 2 ? "left" as const : "right" as const;
 };
+const frame = () => new Promise<void>((done) => { const id = setTimeout(done, 80); requestAnimationFrame(() => { clearTimeout(id); done(); }); });
+/** 창 크기가 정말 바뀔 때까지 기다린다. 그 전에 그리면 옛 그림이 엉뚱한 자리에 비친다. */
+const sized = async (small: boolean) => { for (let i = 0; i < 12 && innerHeight < 110 !== small; i++) await frame(); await frame(); };
 const KEY = "worklog.mini", HIDE = "worklog.mini.hide", CLOSED = "worklog.mini.closed", TODAY = "";
 /** date가 없으면 아직 날짜 없이 태그에 적어 둔 할 일이다. */
 type Row = { id: string; text: string; done: boolean; date?: string; todo?: Todo; want?: Want };
@@ -39,7 +42,8 @@ export default function Mini({ days, date, tags, projects, wants, notes, colors,
   const [folded, setFolded] = useState(false);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const [peek, setPeek] = useState(false); // 마우스를 올려 잠깐 펼쳤다
-  const [closing, setClosing] = useState<"left" | "right" | null>(null); // 이쪽 끝으로 들어가는 중
+  /** 보이지 않는 까닭. blank: 창 크기를 바꾸는 중, closing: 사라지는 중 */
+  const [away, setAway] = useState<"blank" | "closing" | null>(null);
   const [making, setMaking] = useState(false); // 새 탭을 만드는 중
   const [menu, setMenu] = useState(false);
   const [hiding, setHiding] = useState(() => { try { return !!localStorage.getItem(HIDE); } catch { return false; } }); // 끝낸 일을 숨긴다
@@ -49,27 +53,34 @@ export default function Mini({ days, date, tags, projects, wants, notes, colors,
   const [side, setSide] = useState<"left" | "right">("right"); // 위젯 프로그램에서 붙은 가장자리
   const [dock, setDock] = useState<Dock>({ near: null, side: null });
   const bookmark = useRef<HTMLButtonElement>(null);
-  const [opened, setOpened] = useState<"left" | "right" | null>(null); // 이쪽 끝에서 나오는 중
   const tucked = useRef(false); // 책갈피로 접혀 있다. folded와 같지만 신호를 받는 순간 바로 안다
   const timer = useRef(0);
-  const stay = useRef(() => { clearTimeout(timer.current); timer.current = 0; setClosing(null); }).current;
-  /** 화면 끝으로 들어간 뒤에 창을 책갈피 크기로 줄인다. 신호가 겹쳐 와도 한 번만 한다. */
+  const turn = useRef(0); // 여닫는 차례. 도중에 새로 여닫으면 앞의 것은 그만둔다
+  const stay = useRef(() => { if (!timer.current) return; clearTimeout(timer.current); timer.current = 0; setAway(null); }).current;
+  /** 붙어 있는 자리로 줄어들며 사라진 뒤에 창을 책갈피 크기로 줄인다. 신호가 겹쳐 와도 한 번만 한다. */
   const tuck = useRef(() => {
     if (tucked.current || timer.current) return;
-    const to = nearSide();
-    setClosing(to);
+    turn.current++;
+    setSide(nearSide());
+    setAway("closing");
     timer.current = window.setTimeout(() => {
       timer.current = 0;
       tucked.current = true;
-      setSide(to); setClosing(null); setOpened(null); setPeek(false); setMenu(false); setMaking(false); setFolded(true);
+      setAway("blank"); setPeek(false); setMenu(false); setMaking(false); setFolded(true);
     }, CLOSE);
   }).current;
-  /** 책갈피가 붙어 있던 끝에서 나온다. */
-  const untuck = useRef((from: "left" | "right") => {
-    stay();
-    if (tucked.current) setOpened(from);
+  /** 화면을 비우고, 창을 키우고, 그다음에 나타난다. */
+  const untuck = useRef(async (grow: () => void) => {
+    if (!tucked.current) return;
     tucked.current = false;
+    const mine = ++turn.current;
+    setSide(nearSide());
+    setAway("blank");
     setFolded(false);
+    await frame(); await frame();
+    grow();
+    await sized(false);
+    if (mine === turn.current) setAway(null);
   }).current;
   useEffect(() => {
     void desk?.state().then((s) => { tucked.current = s.folded; setSide(s.side); setFolded(s.folded); });
@@ -79,9 +90,8 @@ export default function Mini({ days, date, tags, projects, wants, notes, colors,
       if (what === "pin") { stay(); return setPeek(false); }
       if (what === "open") {
         if (drag.current) return; // 책갈피를 끌려고 누르고 있다
-        setPeek(true);
-        untuck(nearSide());
-        return desk?.peek?.();
+        if (tucked.current) setPeek(true);
+        return void untuck(() => desk?.peek?.());
       }
       // 글을 적는 중이면 마우스가 벗어나도 접지 않는다. 다른 창을 누르면 접힌다
       if (document.hasFocus() && document.activeElement?.matches("textarea, input:not([type=checkbox])")) return;
@@ -91,10 +101,10 @@ export default function Mini({ days, date, tags, projects, wants, notes, colors,
   }, []);
   // 마우스를 떼서 닫히던 중에 다시 올리면 그대로 둔다
   useEffect(() => {
-    if (!closing || !peek) return;
+    if (away !== "closing" || !peek) return;
     addEventListener("pointermove", stay);
     return () => removeEventListener("pointermove", stay);
-  }, [closing, peek]);
+  }, [away, peek]);
 
   const { finish, toggle } = finisher({ wants, doneOn: date, update, saveTags });
   const keyOf = (t: string) => (notes.some((n) => n.id === t) ? t : tagKey(t));
@@ -204,14 +214,22 @@ export default function Mini({ days, date, tags, projects, wants, notes, colors,
     onPointerUp: () => { const d = drag.current; drag.current = null; if (kind === "slide" && d && !d.moved) unfold(); },
     onPointerCancel: () => { drag.current = null; },
   });
-  const unfold = () => { untuck(side); setPeek(false); void desk?.unfold(); };
+  const unfold = () => {
+    setPeek(false);
+    if (tucked.current) void untuck(() => void desk?.unfold()); else void desk?.unfold();
+  };
 
   const name = nameOf(tab);
-  useLayoutEffect(() => { if (folded && bookmark.current) void desk?.fold(bookmark.current.offsetWidth + 12).then(setSide); }, [folded, name, !!memo, all.length - doneCount]);
+  useLayoutEffect(() => { if (folded && bookmark.current) void desk?.fold(bookmark.current.offsetWidth + 12).then(async (to) => {
+    const mine = turn.current;
+    setSide(to);
+    await sized(true);
+    if (mine === turn.current && tucked.current) setAway(null);
+  }); }, [folded, name, !!memo, all.length - doneCount]);
   if (folded)
-    return <button className="bookmark" ref={bookmark} data-paper={paper} data-side={side} {...dragging("slide")} onClick={(e) => { if (!e.detail) unfold(); }} aria-label={memo ? `${name} 펼치기` : `${name} 펼치기, 남은 ${mode.todo} ${all.length - doneCount}개`}>{memo ? <NoteIcon /> : <Tick />}<b>{name}</b>{!memo && <span>+{all.length - doneCount}</span>}</button>;
+    return <button className="bookmark" ref={bookmark} data-away={away ?? undefined} data-paper={paper} data-side={side} {...dragging("slide")} onClick={(e) => { if (!e.detail) unfold(); }} aria-label={memo ? `${name} 펼치기` : `${name} 펼치기, 남은 ${mode.todo} ${all.length - doneCount}개`}>{memo ? <NoteIcon /> : <Tick />}<b>{name}</b>{!memo && <span>+{all.length - doneCount}</span>}</button>;
   return (
-    <div className="mini" data-paper={making ? "white" : paper} data-near={dock.near ?? undefined} data-dock={dock.side ?? undefined} data-landed={dock.landed || undefined} data-peek={peek || undefined} data-opened={opened ?? undefined} data-closing={closing ?? undefined} onAnimationEnd={(e) => { if (e.target === e.currentTarget) setOpened(null); }}>
+    <div className="mini" data-paper={making ? "white" : paper} data-near={dock.near ?? undefined} data-dock={dock.side ?? undefined} data-side={side} data-away={away ?? undefined}>
       {dock.near && <span className="magnet" aria-hidden="true" />}
       <div className="minibar">
       <div className="minitabs" ref={bar} role="group" aria-label={`오늘과 ${mode.tagTab} 고르기`} onWheel={(e) => { e.currentTarget.scrollLeft += e.deltaY; }}>
