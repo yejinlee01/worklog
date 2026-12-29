@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _electron } from "playwright-core";
 
-const here = import.meta.dirname;
+const here = import.meta.dirname, PORT = Number(process.env.PORT ?? 5177);
 const page = readFileSync(join(here, "../dist-preview/index.html"));
-const server = createServer((_q, r) => r.setHeader("content-type", "text/html").end(page)).listen(5177);
+const server = createServer((_q, r) => r.setHeader("content-type", "text/html").end(page)).listen(PORT);
 const data = mkdtempSync(join(tmpdir(), "widget-"));
 let failed = false;
 const ok = (name, pass, seen) => { console.log(pass ? "PASS" : "FAIL", name, pass ? "" : JSON.stringify(seen)); failed ||= !pass; };
@@ -16,7 +16,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const open = async () => {
   const app = await _electron.launch({
     args: [here, `--user-data-dir=${data}`, ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
-    env: { ...process.env, WIDGET_URL: "http://localhost:5177/" },
+    env: { ...process.env, WIDGET_URL: `http://localhost:${PORT}/` },
   });
   // 진짜 마우스 대신 정해 준 자리를 쓴다
   await app.evaluate(({ screen }) => { global.cursor = { x: -5000, y: -5000 }; screen.getCursorScreenPoint = () => global.cursor; });

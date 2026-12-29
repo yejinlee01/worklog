@@ -407,11 +407,20 @@ summary h3 b { margin-left: 8px; }
 .mini[data-dock="left"] { transform-origin: left; } .mini[data-dock="right"] { transform-origin: right; }
 .mini[data-landed] { animation: land .32s ease-out; }
 @keyframes land { 0% { transform: none; } 35% { transform: scaleX(.94); } 70% { transform: scaleX(1.01); } 100% { transform: none; } }
-.mini[data-peek] { animation: peek .16s ease-out; }
-@keyframes peek { from { opacity: 0; transform: translateX(24px); } }
-.mini[data-peek][data-dock="left"] { animation-name: peek-left; }
-@keyframes peek-left { from { opacity: 0; transform: translateX(-24px); } }
-@media (prefers-reduced-motion: reduce) { .mini, .magnet { animation: none !important; transition: none !important; } }
+/* 펼칠 때는 붙어 있던 끝에서 나오고, 접을 때는 그 끝으로 들어간다 */
+.mini[data-opened] { animation: emerge .24s cubic-bezier(.2, .8, .3, 1); }
+.mini[data-opened="left"] { animation-name: emerge-left; }
+@keyframes emerge { from { opacity: 0; transform: translateX(72px) scale(.96); } }
+@keyframes emerge-left { from { opacity: 0; transform: translateX(-72px) scale(.96); } }
+.mini[data-closing] { animation: tuck .2s ease-in forwards; pointer-events: none; }
+.mini[data-closing="left"] { animation-name: tuck-left; }
+@keyframes tuck { to { opacity: 0; transform: translateX(72px) scale(.96); } }
+@keyframes tuck-left { to { opacity: 0; transform: translateX(-72px) scale(.96); } }
+.bookmark { animation: tab .18s ease-out; }
+.bookmark[data-side="left"] { animation-name: tab-left; }
+@keyframes tab { from { opacity: 0; transform: translateX(100%); } }
+@keyframes tab-left { from { opacity: 0; transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) { .mini, .magnet, .bookmark { animation: none !important; transition: none !important; } }
 .renew { margin: 4px 0; padding: 8px 12px; border-radius: 12px; background: var(--field); font-size: 14px; }
 .tabmenu small { color: var(--soft); font-size: 14px; }
 .grip-size { position: absolute; right: 12px; bottom: 20px; width: 28px; height: 28px; display: grid; place-items: center; color: var(--soft); cursor: nwse-resize; touch-action: none; }
